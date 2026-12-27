@@ -52,6 +52,7 @@ def package(code,platform,device,ext):
     </article>"""
 
 notes={
+    "v1.3.2":"修复 Windows 闲置锁定后搜图进度丢失的问题。解锁后自动恢复搜索和已选图标。",
     "v1.3.1":"加强同步前的密文检查。两端都会拒绝未通过验证的文件及夹带的明文。",
     "v1.3.0":"Windows 与 Android 接入坚果云，支持解锁和保存时同步，检测到冲突会暂停并保留版本。",
     "preview-1.2.0":"首次发布 Android 和 macOS 预览版，支持与 Windows 共用 KDBX 4 加密库。",

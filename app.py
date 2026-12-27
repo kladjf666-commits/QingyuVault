@@ -18,7 +18,7 @@ from design import (STYLE, THEMES, set_theme, tone, TEAL, INK, MUTED, brand, lab
 from themes import Cover, DialLogin
 from dialogs import Source, Review, Editor, ask, warn
 from brands import BRANDS, key_for, tile
-from icon_search import BatchIcons
+from icon_search import BatchIcons, IconSearch
 from updates import Updates, VERSION
 from vault import Vault, Changed, Entry, ROOT, valid_password, write_file
 
@@ -99,6 +99,7 @@ class Window(QMainWindow):
         self.path = path or (Path(saved) if saved else DEFAULT)
         self.creating = not self.path.exists() and not saved and path is None
         self.vault = None
+        self.icon_job = None
         self.cloud=Cloud(self) if sys.platform=="win32" else None
         self.file_lock = None
         self.setMinimumSize(900,620)
@@ -142,14 +143,18 @@ class Window(QMainWindow):
             now = time.monotonic()
             manual = (event.type()==QEvent.KeyPress and event.key()==Qt.Key_L and event.modifiers()==Qt.ControlModifier)
             if manual or now-self.last_input >= self.timeout*60:
-                QTimer.singleShot(0,self.lock)
+                QTimer.singleShot(0,self.lock if manual else self.idle_lock)
                 return True
             self.last_input = now
         return super().eventFilter(obj,event)
 
     def check_lock(self):
         if self.vault and time.monotonic()-self.last_input >= self.timeout*60:
-            self.lock()
+            self.idle_lock()
+
+    def idle_lock(self):
+        if self.vault and time.monotonic()-self.last_input >= self.timeout*60:
+            self.lock(idle=True)
 
     def notice(self, text):
         self.toast.setText(text)
@@ -197,9 +202,22 @@ class Window(QMainWindow):
             self.clip_id = None
         self.clip_timer.stop()
 
-    def lock(self):
+    def lock(self,*,idle=False):
         if not self.vault:
+            if self.icon_job and not idle:
+                self.icon_job.pause()
             return
+        for dialog in self.findChildren(QDialog):
+            if isinstance(dialog,(BatchIcons,IconSearch)) and dialog.isVisible():
+                job=dialog.detach(self)
+                if job:
+                    self.icon_job=job
+                    job.scope=(self.path.resolve(),self.vault.root_id)
+                    job.stamps={e.uid:self.icon_stamp(e) for e in self.vault.entries if e.uid in job.queries}
+                    job.changed.connect(self.icon_status)
+                    break
+        if self.icon_job and not idle:
+            self.icon_job.pause()
         if self.cloud:
             self.cloud.reset()
         self.hide()
@@ -220,6 +238,7 @@ class Window(QMainWindow):
         QTimer.singleShot(50, gc.collect)
 
     def closeEvent(self, event):
+        self.discard_icons()
         if self.cloud:
             self.cloud.reset()
         self.clear_clipboard()
@@ -300,7 +319,14 @@ class Window(QMainWindow):
         form.addLayout(top)
         form.addStretch(2)
         form.addWidget(label("创建密码库" if new else "解锁密码库",30 if flat else 28,"#15183f" if flat else INK,True))
-        form.addWidget(label("请设置一个只有你知道的主密码。" if new else "输入主密码，访问保存在本机的条目。",14,MUTED))
+        self.auth_hint=label("请设置一个只有你知道的主密码。" if new else "输入主密码，访问保存在本机的条目。",14,MUTED)
+        hint=layout(horizontal=True,gap=4)
+        hint.addWidget(self.auth_hint,1)
+        self.cancel_icons=button("取消搜图",callback=self.discard_icons)
+        self.cancel_icons.setVisible(self.icon_job is not None)
+        hint.addWidget(self.cancel_icons)
+        form.addLayout(hint)
+        self.icon_status()
         form.addSpacing(13)
         form.addWidget(label("主密码",13,INK,True))
         self.master = field("至少 10 个字符，建议使用长口令" if new else "输入主密码",True)
@@ -358,6 +384,8 @@ class Window(QMainWindow):
         else:
             path, _ = QFileDialog.getOpenFileName(self,"打开密码库",str(self.path.parent),"KeePass 数据库 (*.kdbx)")
         if path:
+            if Path(path).resolve()!=self.path.resolve():
+                self.discard_icons()
             if self.cloud:
                 self.cloud.reset()
             self.path, self.creating = Path(path), new
@@ -404,6 +432,8 @@ class Window(QMainWindow):
             self.cloud.reset()
         self.vault = v
         self.main()
+        if self.icon_job:
+            QTimer.singleShot(0,self.resume_icons)
         if self.cloud:
             self.cloud.automatic(password)
 
@@ -786,12 +816,62 @@ class Window(QMainWindow):
         if self.commit(add_group=name):
             self.navigate("group",name)
 
-    def batch_icons(self):
-        missing = [e for e in self.vault.entries if not e.trash and not e.brand and key_for(e) not in BRANDS]
+    @staticmethod
+    def icon_stamp(entry):
+        # No entry, account, password or note is kept in the pending job.
+        return hashlib.sha256(repr((entry.title,entry.url,entry.private,entry.brand)).encode()).digest()
+
+    def icon_status(self):
+        job=self.icon_job
+        if self.vault or not job or not hasattr(self,"auth_hint"):
+            return
+        if job.finished:
+            text="图标搜索已结束，解锁后核对"
+        else:
+            text=("搜图已暂停" if job.paused else "正在搜图")+f"  {job.done} / {job.total}"
+        self.auth_hint.setText(text)
+
+    def discard_icons(self):
+        job,self.icon_job=self.icon_job,None
+        if job:
+            job.changed.disconnect(self.icon_status)
+            job.stop()
+            job.deleteLater()
+            if not self.vault:
+                self.cancel_icons.hide()
+                self.auth_hint.setText("输入主密码，访问保存在本机的条目。")
+
+    def resume_icons(self):
+        job=self.icon_job
+        if not self.vault or not job:
+            return
+        if job.scope!=(self.path.resolve(),self.vault.root_id):
+            self.discard_icons()
+            return
+        current={e.uid:e for e in self.vault.entries if not e.trash and e.uid in job.stamps
+                 and self.icon_stamp(e)==job.stamps[e.uid]}
+        entries=[current[uid] for uid in job.queries if uid in current]
+        if not entries:
+            self.discard_icons()
+            return self.notice("原条目已变更，已取消图标恢复")
+        self.icon_job=None
+        job.changed.disconnect(self.icon_status)
+        job.keep_rows(current)
+        if job.single:
+            entry=entries[0]
+            dialog=IconSearch(self,uid=entry.uid,job=job)
+            if dialog.exec() and self.vault and dialog.result_png:
+                self.edit(replace(entry,brand=dialog.result_png))
+            dialog.deleteLater()
+        else:
+            self.batch_icons(job,entries)
+
+    def batch_icons(self,job=None,entries=None):
+        missing = entries if entries is not None else [e for e in self.vault.entries if not e.trash and not e.brand and key_for(e) not in BRANDS]
         if not missing:
             return self.notice("所有条目都已有平台图标")
         uid=self.selected.uid if self.selected else None
-        dlg=BatchIcons(self,sorted(missing,key=lambda e:e.title.casefold()))
+        dlg=BatchIcons(self,sorted(missing,key=lambda e:e.title.casefold()),job=job)
         if dlg.exec() and self.vault:
             self.refresh(uid)
             self.notice(f"已补齐 {dlg.count} 个条目的图标")

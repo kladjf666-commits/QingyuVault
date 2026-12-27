@@ -1,4 +1,4 @@
-"""Explicit, foreground icon lookups. No background sync or persistent HTTP cache."""
+"""User-approved icon lookups. Only public queries and results survive a vault lock."""
 import json
 import re
 import unicodedata
@@ -217,15 +217,117 @@ class Lookup(QObject):
             self.get(url,lambda data,i=idx:art(i,data),400000)
 
 
+class IconJob(QObject):
+    """An in-memory queue of approved public queries. Never retain Entry objects or a vault."""
+    changed=Signal()
+
+    def __init__(self,parent,single=False):
+        super().__init__(parent)
+        self.single=single
+        self.worker=Lookup(self)
+        self.worker.finished.connect(self.received)
+        self.timer=QTimer(self,singleShot=True)
+        self.timer.timeout.connect(self.advance)
+        self.queries={}
+        self.outcomes={}
+        self.choices={}
+        self.queue=deque()
+        self.current=None
+        self.total=self.done=0
+        self.last_apple=0
+        self.finished=self.paused=False
+
+    def begin(self,queries):
+        self.stop()
+        self.queries=queries
+        self.outcomes.clear()
+        self.choices.clear()
+        groups={}
+        for uid,(term,mode) in queries.items():
+            groups.setdefault((term.casefold(),mode),[]).append(uid)
+        self.queue=deque(groups.values())
+        self.total=len(self.queue)
+        self.done=0
+        self.finished=self.paused=False
+        self.advance()
+
+    def advance(self):
+        if self.finished or self.paused or self.current is not None:
+            return
+        if not self.queue:
+            self.finish()
+            return
+        term,mode=self.queries[self.queue[0][0]]
+        if mode!=2 and not self.single:
+            wait=self.last_apple+3.2-time.monotonic()
+            if wait>0:
+                self.timer.start(int(wait*1000)+1)
+                return
+            self.last_apple=time.monotonic()
+        self.current=self.queue.popleft()
+        self.changed.emit()
+        self.worker.start(term,mode,limit=8 if self.single else 4)
+
+    def received(self,results,error):
+        if self.current is None or self.finished or self.paused:
+            return
+        for uid in self.current:
+            self.outcomes[uid]=(results,error)
+        self.current=None
+        self.done+=1
+        if self.queue:
+            self.changed.emit()
+            self.timer.start(120)
+        else:
+            self.finish()
+
+    def pause(self):
+        if not self.finished and not self.paused:
+            self.paused=True
+            self.timer.stop()
+            if self.current is not None:
+                self.queue.appendleft(self.current)
+                self.current=None
+            self.worker.cancel()
+            self.changed.emit()
+
+    def resume(self):
+        if self.paused:
+            self.paused=False
+            self.advance()
+
+    def keep_rows(self,valid):
+        self.queue=deque(group for group in self.queue if any(uid in valid for uid in group))
+        self.total=self.done+len(self.queue)+int(self.current is not None)
+
+    def stop(self):
+        self.timer.stop()
+        self.current=None
+        self.queue.clear()
+        self.worker.cancel()
+        self.finished=True
+        self.paused=False
+
+    def finish(self):
+        self.stop()
+        self.changed.emit()
+
+
 class IconSearch(QDialog):
-    def __init__(self,parent,suggestion="",mode=0):
+    def __init__(self,parent,suggestion="",mode=0,*,uid="",job=None):
         super().__init__(parent)
         self.setWindowTitle("为当前条目联网搜索图标")
         self.resize(630,544)
         self.result_png=None
-        self.worker=Lookup(self)
-        self.worker.finished.connect(self.show_results)
-        self.finished.connect(self.worker.cancel)
+        self.uid=uid
+        self.detached=False
+        self.job=job or IconJob(self,single=True)
+        if job:
+            job.setParent(self)
+            suggestion,mode=job.queries[uid]
+        self.worker=self.job.worker
+        self.job.changed.connect(self.update_job)
+        self.finished.connect(self.shutdown)
         box=layout(self,margin=22,gap=12)
         box.addWidget(label("联网搜索图标",21,bold=True))
         box.addWidget(label(TIP,13,MUTED,wrap=True))
@@ -263,8 +365,37 @@ class IconSearch(QDialog):
         self.term.textChanged.connect(self.reset)
         self.term.setFocus()
         self.term.selectAll()
+        if job:
+            self.update_job()
+            job.resume()
+
+    def shutdown(self):
+        if not self.detached:
+            self.job.stop()
+
+    def detach(self,owner):
+        if not self.uid or self.uid not in self.job.queries:
+            return None
+        self.job.choices[self.uid]=self.list.currentRow()
+        self.job.changed.disconnect(self.update_job)
+        self.job.setParent(owner)
+        self.detached=True
+        return self.job
+
+    def update_job(self):
+        if not self.job.finished:
+            for w in (self.term,self.mode,self.go):
+                w.setEnabled(False)
+            self.info.setText("正在搜索，可随时取消…")
+        elif self.uid in self.job.outcomes:
+            self.show_results(*self.job.outcomes[self.uid])
+            row=self.job.choices.get(self.uid,-1)
+            if 0<=row<self.list.count():
+                self.list.setCurrentRow(row)
 
     def reset(self):
+        self.job.queries.clear()
+        self.job.outcomes.clear()
         self.list.clear()
         self.use.setEnabled(False)
         self.info.setText("尚未联网。请核对搜索词后点击「联网搜索」。")
@@ -286,7 +417,7 @@ class IconSearch(QDialog):
         for w in (self.term,self.mode,self.go):
             w.setEnabled(False)
         self.info.setText("正在搜索，可随时取消…")
-        self.worker.start(value,mode)
+        self.job.begin({self.uid:(value,mode)})
 
     def show_results(self,results,error):
         for w in (self.term,self.mode,self.go):
@@ -314,21 +445,23 @@ def strong_match(term,name):
 
 class BatchIcons(QDialog):
     """Preview outgoing queries, group repeat platforms, then commit in one save."""
-    def __init__(self,parent,entries):
+    def __init__(self,parent,entries,job=None):
         super().__init__(parent)
         self.setWindowTitle("批量补齐图标")
         self.resize(938,646)
         self.setMinimumSize(825,485)
         self.entries=entries
         self.count=0
-        self.queue=deque()
+        self.rows={e.uid:i for i,e in enumerate(entries)}
+        self.shown=set()
+        self.detached=False
         self.running=False
         self.review=False
         self.results={}
-        self.worker=Lookup(self)
-        self.timer=QTimer(self,singleShot=True)
-        self.timer.timeout.connect(self.advance)
-        self.worker.finished.connect(self.received)
+        self.job=job or IconJob(self)
+        self.job.setParent(self)
+        self.worker=self.job.worker
+        self.job.changed.connect(self.update_job)
         self.finished.connect(self.shutdown)
         box=layout(self,margin=22,gap=12)
         header=layout(horizontal=True)
@@ -340,7 +473,7 @@ class BatchIcons(QDialog):
         header.addWidget(self.all_btn)
         header.addWidget(self.none_btn)
         box.addLayout(header)
-        self.tip=label("仅列出尚无平台图标的条目。"+TIP+" 可修改或取消勾选。",13,MUTED,wrap=True)
+        self.tip=label(TIP+" 自动锁定后继续查找，解锁后核对。",13,MUTED,wrap=True)
         box.addWidget(self.tip)
         self.table=QTableWidget(len(entries),4)
         t=self.table
@@ -394,6 +527,8 @@ class BatchIcons(QDialog):
         box.addLayout(bottom)
         t.itemChanged.connect(self.summary)
         self.summary()
+        if job:
+            self.restore()
 
     def changed(self,i):
         self.table.item(i,0).setCheckState(Qt.Checked if self.query(i)[0] else Qt.Unchecked)
@@ -428,7 +563,7 @@ class BatchIcons(QDialog):
 
     def action(self):
         if self.running:
-            self.complete()
+            self.job.finish()
         elif self.review:
             edits=[]
             for i in self.selected():
@@ -444,66 +579,82 @@ class BatchIcons(QDialog):
             self.begin()
 
     def begin(self):
-        groups={}
+        queries={}
         for i in self.selected():
-            query,mode=self.query(i)
-            if not query:
+            term,mode=self.query(i)
+            if not term:
                 self.table.scrollToItem(self.table.item(i,0))
                 self.table.cellWidget(i,2).setFocus()
                 self.info.setText("请修改无效搜索词或取消勾选。网站只填域名，应用名请勿含个人信息。")
                 return
-            groups.setdefault((query.casefold(),mode),[]).append(i)
-        if not groups:
-            return
-        self.queue=deque(groups.values())
+            queries[self.entries[i].uid]=(term,mode)
+        if queries:
+            self.search_mode()
+            self.job.begin(queries)
+
+    def search_mode(self):
         self.running=True
         self.all_btn.hide()
         self.none_btn.hide()
         self.table.setEnabled(False)
-        self.progress.setRange(0,len(groups))
-        self.progress.setValue(0)
         self.progress.show()
         self.go.setText("停止并核对")
         self.go.setIcon(icon("close","white"))
-        self.last_apple=0
         self.title.setText("正在查找图标")
-        self.tip.setText("每个平台只查一次。可随时停止并核对已有结果，未保存前不会写入密码库。")
-        self.advance()
+        self.tip.setText("自动锁定后继续搜索，解锁后可核对结果。退出程序或取消搜索将清除进度。")
 
-    def advance(self):
+    def restore(self):
+        self.search_mode()
+        for i,e in enumerate(self.entries):
+            term,mode=self.job.queries[e.uid]
+            self.table.cellWidget(i,1).setCurrentIndex(mode)
+            self.table.cellWidget(i,2).setText(term)
+            self.table.item(i,0).setCheckState(Qt.Checked)
+        self.update_job()
+        self.job.resume()
+
+    def update_job(self):
         if not self.running:
             return
-        if not self.queue:
-            self.complete()
-            return
-        term,mode=self.query(self.queue[0][0])
-        if mode!=2:
-            wait=self.last_apple+3.2-time.monotonic()
-            if wait>0:
-                self.timer.start(int(wait*1000)+1)
-                return
-            self.last_apple=time.monotonic()
-        self.current=self.queue.popleft()
-        self.info.setText(f"正在查询 {self.progress.value()+1} / {self.progress.maximum()}    {term}")
-        self.worker.start(term,mode,limit=4)
-
-    def received(self,results,error):
-        if not self.running:
-            return
-        for i in self.current:
-            self.results[i]=results
-            if not results:
-                self.results.pop(i)
-                self.table.item(i,3).setText(error or "没有结果")
-            else:
+        job=self.job
+        self.progress.setRange(0,job.total)
+        self.progress.setValue(job.done)
+        if job.current:
+            term,_=job.queries[job.current[0]]
+            self.info.setText(f"正在查询 {job.done+1} / {job.total}    {term}")
+        for uid in job.outcomes.keys()-self.shown:
+            self.shown.add(uid)
+            if uid not in self.rows:
+                continue
+            i=self.rows[uid]
+            results,error=job.outcomes[uid]
+            if results:
+                self.results[i]=results
                 self.table.item(i,3).setText(f"找到 {len(results)} 个候选")
-        self.progress.setValue(self.progress.value()+1)
-        self.timer.start(120)
+            else:
+                self.table.item(i,3).setText(error or "没有结果")
+        if job.finished:
+            self.complete()
+
+    def detach(self,owner):
+        if not (self.running or self.review):
+            return None
+        if self.review:
+            for i in self.results:
+                combo=self.table.cellWidget(i,3)
+                self.job.choices[self.entries[i].uid]=(
+                    self.table.item(i,0).checkState()==Qt.Checked,
+                    combo.currentIndex() if combo else 0)
+        self.job.changed.disconnect(self.update_job)
+        self.job.setParent(owner)
+        self.detached=True
+        self.entries=[]
+        return self.job
 
     def shutdown(self):
         self.running=False
-        self.timer.stop()
-        self.worker.cancel()
+        if not self.detached:
+            self.job.stop()
 
     def complete(self):
         self.shutdown()
@@ -554,6 +705,14 @@ class BatchIcons(QDialog):
             name.setCheckState(Qt.Checked if len(sure)==1 else Qt.Unchecked)
             box.activated.connect(lambda _,item=name:item.setCheckState(Qt.Checked))
             self.table.setCellWidget(i,3,box)
+        for uid,(checked,choice) in self.job.choices.items():
+            if uid not in self.rows or self.rows[uid] not in self.results:
+                continue
+            i=self.rows[uid]
+            combo=self.table.cellWidget(i,3)
+            if combo:
+                combo.setCurrentIndex(choice)
+            self.table.item(i,0).setCheckState(Qt.Checked if checked else Qt.Unchecked)
         self.table.blockSignals(False)
         self.title.setText("核对图标")
         self.tip.setText("名称吻合或按域名找到的结果已勾选。其他结果请手动核对，点候选图标可切换。未勾选的条目保持原样。")

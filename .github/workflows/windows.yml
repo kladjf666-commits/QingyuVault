@@ -33,6 +33,8 @@ jobs:
           .\.venv\Scripts\python.exe check_ui.py
           if ($LASTEXITCODE) { throw 'UI failed' }
           .\.venv\Scripts\python.exe check_icons.py
+          if ($LASTEXITCODE) { throw 'Icons failed' }
+          .\.venv\Scripts\python.exe check_icon_lock.py
       - name: Package and self-test
         run: |
           .\build.ps1

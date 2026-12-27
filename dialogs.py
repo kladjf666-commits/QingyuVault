@@ -164,6 +164,7 @@ class NoteForm:
 class Editor(QDialog):
     def __init__(self, parent, item):
         super().__init__(parent)
+        self.source_uid=item.uid
         self.setWindowTitle(("编辑" if item.uid else "新建")+("私密笔记" if item.private else "条目"))
         self.setMinimumWidth(500)
         box = layout(self, margin=26, gap=9)

@@ -271,6 +271,7 @@ class Cloud(QObject):
                     loaded=verify(result.data,v.path,key,v.root_id)
                 if dest:
                     write_file(dest,result.data)
+                    w.discard_icons()
                     w.path=dest
                     w.creating=False
                     w.auth()

@@ -201,7 +201,7 @@ class Picker(QDialog):
         self.populate("")
 
     def online(self):
-        dialog = IconSearch(self,*self.suggestion)
+        dialog = IconSearch(self,*self.suggestion,uid=getattr(self.parent(),"source_uid",""))
         if dialog.exec() and dialog.result_png:
             self.choose(dialog.result_png)
         dialog.deleteLater()
