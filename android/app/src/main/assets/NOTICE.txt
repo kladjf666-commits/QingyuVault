@@ -1,4 +1,9 @@
 QingyuVault Android
+
+Additional Apache-2.0 dependencies for optional WebDAV synchronization:
+Sardine Android v0.9 (The Grizzly Labs) https://github.com/thegrizzlylabs/sardine-android
+OkHttp 4.12.0 (Square) https://github.com/square/okhttp
+Simple XML 2.7.1 (Niall Gallagher) https://simple.sourceforge.net/
 Source and GPL-3.0-only license: https://github.com/kladjf666-commits/QingyuVault
 
 Kotpass 0.13.0 (https://github.com/keemobile/kotpass)

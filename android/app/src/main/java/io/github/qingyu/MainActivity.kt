@@ -1,6 +1,8 @@
 @file:Suppress("DEPRECATION")
 package io.github.qingyu
 
+import app.keemobile.kotpass.database.decode
+
 import android.app.Activity
 import android.content.*
 import android.graphics.Color
@@ -33,7 +35,8 @@ class MainActivity : Activity() {
     private var db: VaultModel? = null
     private var location: Uri? = null
     private var snapshot = ByteArray(0)
-    private var generation = 0
+    @Volatile private var generation = 0
+    private var syncStatus = ""
     private var busy = false
     private var creating = false
     private var query = ""
@@ -46,6 +49,7 @@ class MainActivity : Activity() {
         private const val OPEN = 10
         private const val NEW = 11
         private const val RECOVERY = 12
+        private const val DOWNLOAD = 13
         private val worker = Executors.newSingleThreadExecutor()
     }
 
@@ -82,6 +86,7 @@ class MainActivity : Activity() {
         generation++
         handler.removeCallbacks(lockTimer)
         db = null
+        syncStatus = ""
         busy = false
         query = ""
         filter = 0
@@ -189,7 +194,11 @@ class MainActivity : Activity() {
         val intent = Intent(if (code==OPEN) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
         intent.type = if (code==OPEN) "*/*" else "application/octet-stream"
-        if (code!=OPEN) intent.putExtra(Intent.EXTRA_TITLE, if (code==NEW) "青屿.kdbx" else "青屿-恢复.kdbx")
+        if (code!=OPEN) intent.putExtra(Intent.EXTRA_TITLE, when(code) {
+            NEW -> "青屿.kdbx"
+            DOWNLOAD -> "青屿-坚果云.kdbx"
+            else -> "青屿-恢复.kdbx"
+        })
         try { startActivityForResult(intent,code) }
         catch (_: ActivityNotFoundException) { toast("请启用系统文件管理器") }
     }
@@ -199,7 +208,9 @@ class MainActivity : Activity() {
         if (resultCode!=RESULT_OK) return
         val uri = data?.data ?: return
         if (uri.scheme!="content") return
-        if (requestCode==RECOVERY) {
+        if (requestCode==DOWNLOAD) {
+            cloudPage(uri)
+        } else if (requestCode==RECOVERY) {
             task("正在导出加密备份",{ documents.export(uri) }) { unlockPage(); toast("已导出上一次保存前的库") }
         } else if (requestCode==OPEN || requestCode==NEW) {
             location = uri
@@ -247,7 +258,8 @@ class MainActivity : Activity() {
                         creating=false
                         db=model
                         snapshot=bytes
-                        library()
+                        syncStatus=""
+                        afterChange()
                     }
                 }
             },14)
@@ -257,11 +269,12 @@ class MainActivity : Activity() {
         }
         body.put(button(if (uri==null) "打开密码库" else "选择其他密码库",uri==null) { picker(OPEN) },16)
         body.put(button("新建密码库") { picker(NEW) })
+        body.put(button("从坚果云下载") { picker(DOWNLOAD) })
         if (documents.hasBackup()) body.put(button("导出最近一次加密备份") { picker(RECOVERY) })
     }
 
 
-    private fun <T> task(message:String,work:()->T,done:(T)->Unit) {
+    private fun <T> task(message:String,work:()->T,failure:((Throwable)->Unit)?=null,done:(T)->Unit) {
         if (busy) return
         busy=true
         handler.removeCallbacks(lockTimer)
@@ -278,6 +291,11 @@ class MainActivity : Activity() {
                     done(it)
                     onUserInteraction()
                 }, { error ->
+                    if (failure!=null && error !is Changed && error !is SaveFailed && error !is OutOfMemoryError) {
+                        failure(error)
+                        onUserInteraction()
+                        return@post
+                    }
                     val reason = when(error) {
                         is Changed -> "文件已变更，已停止写入。请重新打开最新文件。"
                         is SaveFailed -> "写入未确认，请检查原文件，必要时导出加密备份。"
@@ -304,8 +322,138 @@ class MainActivity : Activity() {
             snapshot=it
             filter=0
             query=""
-            library()
             toast("已保存")
+            afterChange()
+        }
+    }
+
+    private fun afterChange() {
+        val model=db ?: return
+        val account=runCatching { CloudSettings(this,location!!,model).account() }.getOrElse {
+            syncStatus="无法读取授权，请重新连接坚果云"
+            null
+        }
+        if (account!=null) synchronize(account,automatic=true) else {
+            if (syncStatus.startsWith("坚果云 ·")) syncStatus="已保存在本机，点击同步"
+            library()
+        }
+    }
+
+    private fun cloudPage(destination:Uri?=null) {
+        val settings=if (destination==null) CloudSettings(this,location!!,db!!) else null
+        val cached=runCatching { settings?.account() }.getOrNull()
+        val body=heading("坚果云同步") { if (destination==null) library() else unlockPage() }
+        body.put(label("NUTSTORE    /    WebDAV",13,jade,true),20)
+        body.put(label("在坚果云网页的「账户信息 → 安全选项 → 第三方应用管理」创建应用密码。请勿输入坚果云登录密码。",14,muted))
+        val user=input("坚果云账号",cached?.user.orEmpty())
+        val token=input(if (cached!=null) "留空使用已保存的应用密码" else "坚果云应用密码",secret=true)
+        val name=input("同步名",cached?.name ?: "main")
+        val master=input("云端密码库的主密码，仅在本机使用",secret=true)
+        body.put(user,18)
+        body.put(token)
+        body.put(label("同步名  ·  所有设备填写相同名称",13,muted),16)
+        body.put(name)
+        if (destination!=null) body.put(master)
+        val auto=CheckBox(this).apply {
+            text="在本机加密记住授权，解锁和保存时同步"
+            isChecked=cached!=null
+        }
+        body.put(auto,10)
+        body.put(label(if (destination!=null) "下载到刚选定的新文件中。主密码仅用于本地验证。"
+            else "首次同步会上传本机加密库。每次上传保留旧版，计入坚果云空间。另一台设备请在锁定页选择「从坚果云下载」。",14,muted))
+        body.put(button(if (destination!=null) "下载并解锁" else "立即同步",true) {
+            val id=user.text.toString().trim()
+            val secret=token.text.toString().ifEmpty { if (id==cached?.user) cached.password else "" }
+            val account=try { CloudAccount(id,secret,name.text.toString().trim(),auto.isChecked) }
+                catch (e:SyncError) { toast(e.message.orEmpty()); return@button }
+            if (destination!=null && master.text.isEmpty()) { toast("请输入密码库主密码"); return@button }
+            synchronize(account,destination,master.text.toString())
+        },18)
+        if (cached!=null) body.put(button("停止自动同步并清除授权") {
+            settings?.forget()
+            syncStatus=""
+            library()
+            toast("本机已断开，云端文件保留")
+        })
+    }
+
+    private fun synchronize(a:CloudAccount,dest:Uri?=null,key:String="",automatic:Boolean=false,
+                            force:List<String> = emptyList(), take:List<String> = emptyList()) {
+        val original=db
+        val before=snapshot
+        val uri=dest ?: location ?: return
+        val prefs=original?.let { CloudSettings(this,uri,it) }
+        val base=prefs?.base(a).orEmpty()
+        val id=generation+1
+        task("正在同步坚果云…",{
+            if (dest==null && !documents.read(uri).contentEquals(before)) throw Changed()
+            val result=Nutstore(a).exchange(if (dest==null) before else null,base,force,take,automatic)
+            var loaded=original
+            if (result.bytes!=null) {
+                val bytes=result.bytes
+                loaded=try {
+                    if (original==null) VaultModel.open(bytes,key)
+                    else VaultModel(app.keemobile.kotpass.database.KeePassDatabase.decode(
+                        bytes.inputStream(),original.db.credentials))
+                } catch (_:Exception) { throw SyncError("云端库无法解锁，请核对主密码或从锁定页另存下载") }
+                if (original!=null && loaded.db.content.group.uuid!=original.db.content.group.uuid)
+                    throw SyncError("不同密码库，请从锁定页另存下载")
+                if (id!=generation) throw SyncError("已锁定")
+                documents.write(uri,if (dest==null) before else ByteArray(0),bytes)
+            }
+            result to loaded
+        },failure={ error ->
+            val reason=when(error) {
+                is SyncError -> error.message.orEmpty()
+                is com.thegrizzlylabs.sardineandroid.impl.SardineException -> when(error.statusCode) {
+                    401,403 -> "请检查账号、应用密码和目录权限"
+                    429 -> "请求过于频繁，请稍后重试"
+                    else -> "云端请求失败，请稍后重试"
+                }
+                else -> "无法连接坚果云，请检查网络和授权"
+            }
+            if (original==null) { unlockPage(); toast(reason) }
+            else {
+                syncStatus="同步暂停 · "+reason
+                library()
+            }
+        }) { (result,loaded) ->
+            if (result.action=="conflict") {
+                if (original==null) {
+                    unlockPage()
+                    toast("请在原设备上处理多版本冲突")
+                } else if (automatic) {
+                    syncStatus="存在同步冲突 · 点此处理"
+                    library()
+                } else {
+                    val body=heading("存在不同版本") { library() }
+                    body.put(label("已保留本机和云端文件。请先核对修改，本次不会自动合并。",16,ink,true),24)
+                    if (base.isEmpty()) {
+                        body.put(label("首次连接发现已有云端库。请锁定后选择「从坚果云下载」，或换个同步名。",15,muted))
+                    } else {
+                        if (result.heads.size==1) body.put(button("备份本机，使用云端版本",true) {
+                            synchronize(a,take=result.heads)
+                        },18)
+                        body.put(button("将本机发布为新版，保留云端旧版") {
+                            synchronize(a,force=result.heads)
+                        },16)
+                    }
+                }
+            } else {
+                location=uri
+                creating=false
+                db=loaded
+                snapshot=result.bytes ?: before
+                filter=0
+                syncStatus="坚果云 · "+when (result.action) {
+                    "push" -> "已上传"
+                    "pull" -> "已下载"
+                    else -> "已同步"
+                }
+                runCatching { CloudSettings(this,uri,loaded!!).remember(a,result.name) }
+                    .onFailure { syncStatus="同步完成，未能保存授权" }
+                library()
+            }
         }
     }
 
@@ -321,9 +469,11 @@ class MainActivity : Activity() {
         val icons=android.util.LruCache<UUID,android.graphics.Bitmap>(32)
         body.put(row().apply {
             put(label("青屿",26,ink,true),0,1f)
+            put(button("同步") { cloudPage() },4)
             put(button("新建分类") { category() })
             put(button("锁定") { lock() })
         },0)
+        if (syncStatus.isNotEmpty()) body.put(label(syncStatus,13,muted).apply { setOnClickListener { cloudPage() } },4)
         val search=input("搜索名称、账号、分类或网址",query)
         body.put(search,12)
         val names=listOf("全部条目","我的收藏","私密笔记")+model.groups.mapIndexed { i,g -> if (i==0) "未分类" else g.name }

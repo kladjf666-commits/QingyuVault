@@ -2,7 +2,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml', 'scripts/interop.py', 'vault.py', 'dial-flat.png', 'brands.json']
+    paths: ['android/**', '.github/workflows/android.yml', 'scripts/interop.py', 'scripts/dav_test.py', 'nutstore.py', 'vault.py', 'dial-flat.png', 'brands.json']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -22,14 +22,12 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "QINGYU_TEST_DIR=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
-          python -m pip install pykeepass==4.2.0
+          python -m pip install pykeepass==4.2.0 webdav4==0.11.0 WsgiDAV==4.4.1 cheroot==11.1.2
           QINGYU_TEST_DIR="$RUNNER_TEMP/fixtures" python scripts/interop.py create
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - name: Build and check desktop interoperability
         run: |
-          cd android
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
-          cd ..
+          python scripts/dav_test.py ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
           python scripts/interop.py verify
       - name: Prepare hardware acceleration
         run: |

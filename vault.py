@@ -169,6 +169,7 @@ class Vault:
         self.path, self.data, self._key = path, data, kp.transformed_key
         if kp.version[0] != 4:
             raise ValueError("KDBX 4 required")
+        self.root_id = str(kp.root_group.uuid)
         table, names = groups(kp)
         self.categories = list(table)
         self.entries = []

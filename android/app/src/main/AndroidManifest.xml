@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application android:allowBackup="false" android:usesCleartextTraffic="false" android:largeHeap="true"
         android:dataExtractionRules="@xml/backup_rules"
         android:label="青屿密码库" android:icon="@drawable/ic_vault"
