@@ -22,8 +22,10 @@ from icon_search import BatchIcons
 from updates import Updates, VERSION
 from vault import Vault, Changed, Entry, ROOT, valid_password, write_file
 
-HOME = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
-DEFAULT = HOME / "青屿.kdbx"
+MAC = sys.platform=="darwin"
+HOME = (Path.home()/"Library"/"Application Support"/"QingyuVault" if MAC else
+        Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent)
+DEFAULT = (Path.home()/"Documents" if MAC else HOME) / "青屿.kdbx"
 
 
 def clear_layout(box):
@@ -66,7 +68,7 @@ class EntryDelegate(QStyledItemDelegate):
         avatar = QRect(r.x()+12, r.y()+14, 40, 40)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.drawPixmap(avatar,tile(brand))
-        font = QFont("Microsoft YaHei UI")
+        font = QFont("PingFang SC" if MAC else "Microsoft YaHei UI")
         for text,y,size,color in [(title or "未命名",11,15,INK),(account or "未填写账号",35,12,MUTED)]:
             font.setPixelSize(size)
             font.setBold(size==15)
@@ -163,19 +165,26 @@ class Window(QMainWindow):
             return
         mime = QMimeData()
         mime.setText(value)
-        for key in ["CanIncludeInClipboardHistory","CanUploadToCloudClipboard"]:
-            mime.setData(f'application/x-qt-windows-mime;value="{key}"', bytes(4))
-        mime.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"',b"1")
+        if QApplication.platformName()=="windows":
+            for key in ["CanIncludeInClipboardHistory","CanUploadToCloudClipboard"]:
+                mime.setData(f'application/x-qt-windows-mime;value="{key}"', bytes(4))
+            mime.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"',b"1")
+        token=os.urandom(16)
+        mime.setData("application/x-qingyu-copy",token)
         cb = QApplication.clipboard()
         cb.setMimeData(mime)
-        self.clip_id = ctypes.windll.user32.GetClipboardSequenceNumber() if QApplication.platformName()=="windows" else mime
+        self.clip_id = ctypes.windll.user32.GetClipboardSequenceNumber() if QApplication.platformName()=="windows" else token
         self.clip_timer.start(30000)
         self.notice(what+"已复制，30 秒后清空剪贴板")
 
     def clear_clipboard(self):
         cb = QApplication.clipboard()
         if self.clip_id is not None:
-            current = ctypes.windll.user32.GetClipboardSequenceNumber() if QApplication.platformName()=="windows" else cb.mimeData()
+            if QApplication.platformName()=="windows":
+                current = ctypes.windll.user32.GetClipboardSequenceNumber()
+            else:
+                content=cb.mimeData()
+                current=bytes(content.data("application/x-qingyu-copy")) if content else None
             if self.clip_id == current:
                 cb.clear()
             self.clip_id = None
@@ -808,20 +817,21 @@ class Window(QMainWindow):
         box.addLayout(appearance)
         box.addWidget(panel("line"))
         updates=layout(horizontal=True)
-        auto=QCheckBox("自动更新"+f"    ·    v{VERSION}")
+        auto=QCheckBox(("版本" if MAC else "自动更新")+f"    ·    v{VERSION}")
         auto.setChecked(self.updates.enabled)
         auto.setEnabled(self.updates.portable)
         auto.setToolTip("开启后每天通过 GitHub 检查一次，下载已签名的新版并在退出时安装。")
         auto.toggled.connect(self.updates.enable)
         updates.addWidget(auto)
         updates.addStretch()
-        updates.addWidget(button("检查并更新","refresh",self.updates.check,"outline"))
+        updates.addWidget(button("检查更新" if MAC else "检查并更新","refresh",self.updates.check,"outline"))
         box.addLayout(updates)
         status=label(self.updates.status,12,MUTED,wrap=True)
         self.updates.changed.connect(status.setText)
         box.addWidget(status)
         box.addWidget(label("从 GitHub 下载，验证签名后退出时安装。仅 Windows 便携版支持自动安装。",12,MUTED,wrap=True))
-        box.addWidget(label("Ctrl+F 搜索    Ctrl+L 锁定    Ctrl+N 新建\nCtrl+Shift+C 复制账号    Ctrl+Shift+P 复制密码",13,MUTED))
+        keys="Ctrl+F 搜索    Ctrl+L 锁定    Ctrl+N 新建\nCtrl+Shift+C 复制账号    Ctrl+Shift+P 复制密码"
+        box.addWidget(label(keys.replace("Ctrl","⌘") if MAC else keys,13,MUTED))
         box.addWidget(button("完成","check",dlg.accept,"primary"))
         if dlg.exec() and self.vault:
             self.timeout = timeout.currentData()

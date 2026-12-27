@@ -71,5 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release view "$env:GITHUB_REF_NAME" --json url 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Output 'Release already exists'; exit 0 }
           gh release create "$env:GITHUB_REF_NAME" --verify-tag --generate-notes release/QingyuVault-windows-x64.exe release/update.json release/SHA256SUMS.txt
 

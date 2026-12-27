@@ -1,5 +1,6 @@
 from functools import lru_cache
 import re
+import sys
 from PySide6.QtWidgets import (QWidget, QLabel, QLineEdit, QPushButton, QHBoxLayout, QComboBox,
                                QVBoxLayout, QSizePolicy, QFrame)
 from PySide6.QtCore import Qt, QSize, QRectF, QPointF
@@ -35,7 +36,8 @@ def tone(color):
 def set_theme(index):
     global _theme
     _theme = index
-    return re.sub(r"#[0-9a-f]{6}", lambda m:tone(m.group()), STYLE)
+    sheet=STYLE.replace("Microsoft YaHei UI","PingFang SC") if sys.platform=="darwin" else STYLE
+    return re.sub(r"#[0-9a-f]{6}", lambda m:tone(m.group()), sheet)
 
 
 ICONS = {
