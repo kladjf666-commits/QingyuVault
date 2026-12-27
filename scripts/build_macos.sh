@@ -18,4 +18,3 @@ codesign --force --deep --sign - dist/QingyuVault.app
 codesign --verify --deep --strict dist/QingyuVault.app
 QT_QPA_PLATFORM=offscreen dist/QingyuVault.app/Contents/MacOS/QingyuVault --self-test
 ditto -c -k --keepParent dist/QingyuVault.app "dist/QingyuVault-macOS-$arch.zip"
-
