@@ -23,6 +23,8 @@ from updates import Updates, VERSION
 from vault import Vault, Changed, Entry, ROOT, valid_password, write_file
 
 MAC = sys.platform=="darwin"
+if sys.platform=="win32":
+    from cloud_ui import Cloud
 HOME = (Path.home()/"Library"/"Application Support"/"QingyuVault" if MAC else
         Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent)
 DEFAULT = (Path.home()/"Documents" if MAC else HOME) / "青屿.kdbx"
@@ -93,6 +95,7 @@ class Window(QMainWindow):
         self.path = path or (Path(saved) if saved else DEFAULT)
         self.creating = not self.path.exists() and not saved and path is None
         self.vault = None
+        self.cloud=Cloud(self) if sys.platform=="win32" else None
         self.file_lock = None
         self.setMinimumSize(900,620)
         self.resize(1100,710)
@@ -193,6 +196,8 @@ class Window(QMainWindow):
     def lock(self):
         if not self.vault:
             return
+        if self.cloud:
+            self.cloud.reset()
         self.hide()
         self.clear_clipboard()
         self.displayer.stop()
@@ -211,6 +216,8 @@ class Window(QMainWindow):
         QTimer.singleShot(50, gc.collect)
 
     def closeEvent(self, event):
+        if self.cloud:
+            self.cloud.reset()
         self.clear_clipboard()
         if self.file_lock:
             self.file_lock.unlock()
@@ -322,6 +329,8 @@ class Window(QMainWindow):
         go.setMinimumHeight(46)
         form.addWidget(go)
         form.addWidget(button("打开已有密码库" if new else "新建其他密码库", callback=lambda:self.choose(not new)))
+        if self.cloud:
+            form.addWidget(button("从坚果云下载","refresh",lambda:self.cloud.show(True)))
         form.addStretch(2)
         form.addWidget(panel("line"))
         choices = layout(horizontal=True,gap=5)
@@ -345,10 +354,14 @@ class Window(QMainWindow):
         else:
             path, _ = QFileDialog.getOpenFileName(self,"打开密码库",str(self.path.parent),"KeePass 数据库 (*.kdbx)")
         if path:
+            if self.cloud:
+                self.cloud.reset()
             self.path, self.creating = Path(path), new
             self.auth()
 
     def unlock(self):
+        if self.cloud and self.cloud.running:
+            return self.notice("正在下载，请稍后再解锁。")
         password = self.master.text()
         if not password:
             return self.auth_error.setText("请输入主密码。")
@@ -383,8 +396,12 @@ class Window(QMainWindow):
         if self.confirmation:
             self.confirmation.clear()
         self.last_input = time.monotonic()
+        if self.cloud:
+            self.cloud.reset()
         self.vault = v
         self.main()
+        if self.cloud:
+            self.cloud.automatic(password)
 
 
     def main(self):
@@ -416,6 +433,9 @@ class Window(QMainWindow):
         self.group_list = layout(body,gap=3)
         side.addWidget(scroll,1)
         side.addWidget(panel("line"))
+        if self.cloud:
+            self.cloud.btn=button("  坚果云同步","refresh",lambda:self.cloud.show(),"nav", "连接坚果云，上传或下载加密密码库")
+            side.addWidget(self.cloud.btn)
         side.addWidget(button("  设置与备份","settings",self.options,"nav"))
         side.addWidget(button("  锁定密码库","lock",self.lock,"outline","Ctrl+L"))
         content = layout(gap=0)
@@ -710,6 +730,8 @@ class Window(QMainWindow):
             return False
         try:
             self.vault = self.vault.change(edits,**kwargs)
+            if self.cloud:
+                self.cloud.changed()
             return True
         except Changed:
             warn(self,"磁盘上的密码库已被修改或移动。为防止覆盖，本次未保存。请锁定后重新打开最新文件，再进行修改。")
@@ -792,7 +814,7 @@ class Window(QMainWindow):
         path = label(str(self.path),14,INK,wrap=True)
         path.setTextInteractionFlags(Qt.TextSelectableByMouse)
         box.addWidget(path)
-        box.addWidget(label("跨设备使用时，把 .kdbx 文件保存在同步目录，并在各端打开同一文件。切换设备前请等待同步完成。",13,MUTED,wrap=True))
+        box.addWidget(label("使用侧栏「坚果云同步」连接安卓。请勿同时用其他同步工具改写同一文件。" if self.cloud else "可将 .kdbx 保存在同步目录，切换设备前请等待同步完成。",13,MUTED,wrap=True))
         row = layout(horizontal=True)
         row.addWidget(button("另存加密备份","export",lambda:self.backup(dlg),"outline"))
         row.addWidget(button("修改主密码","key",lambda:self.rekey(dlg),"outline"))
@@ -877,6 +899,8 @@ class Window(QMainWindow):
                 return
             try:
                 self.vault = self.vault.rekey(old,new)
+                if self.cloud:
+                    self.cloud.changed()
             except Changed:
                 return warn(dlg,"文件已更改，请锁定并重新打开最新密码库。")
             except Exception:
@@ -895,6 +919,10 @@ def run():
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     if sys.argv[1:]==["--self-test"]:
+        if sys.platform=="win32":
+            from nutstore import Account, Dav
+            dav=Dav(Account("offline","synthetic"))
+            dav.close()
         # Exercise the bundled Qt plugins, template and native crypto libraries in isolation.
         import secrets
         from importer import parse

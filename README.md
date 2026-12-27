@@ -4,7 +4,7 @@
 
 [下载 Windows 便携版](https://github.com/kladjf666-commits/QingyuVault/releases/latest/download/QingyuVault-windows-x64.exe) · [版本与校验文件](https://github.com/kladjf666-commits/QingyuVault/releases) · [使用说明](使用说明.md) · [安全与发布](SECURITY.md)
 
-[Android 与 macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [三端使用与编译说明](跨平台.md)
+[下载 Android 版](https://github.com/kladjf666-commits/QingyuVault/releases/download/v1.3.0/QingyuVault-android.apk) · [macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [坚果云同步与使用说明](跨平台.md)
 
 ![青屿密码库，使用虚构数据展示](docs/library.png)
 
@@ -15,6 +15,7 @@
 - 本地匹配平台图标。可主动选择 Apple 或 Google 的图标查询，发送前核对搜索词，支持批量预览。
 - KDBX 4 密码库可在 KeePassXC 等兼容客户端打开。跨设备使用时通过自己的同步目录共享加密文件，避免并发改写。
 - Windows 便携版在「设置与备份」中提供手动更新和可选的自动更新。应用验签后才会安装更新。
+- Windows 和 Android 1.3 支持可选的坚果云 WebDAV 同步（试用）。电脑先上传加密库，手机锁定页选择「从坚果云下载」。建议先用测试库跑完一次双向同步。
 
 ![三种外观](docs/themes.png)
 

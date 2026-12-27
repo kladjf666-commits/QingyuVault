@@ -64,10 +64,15 @@ def tips(names):
     return heads
 
 
+class CollectionClient(Client):
+    def join_url(self, path, add_trailing_slash=False):
+        return super().join_url(path,add_trailing_slash or path.endswith("/"))
+
+
 class Dav:
     def __init__(self, account, client=None):
         self.folder = account.folder
-        self.client = client or Client(ENDPOINT, auth=(account.user, account.password),
+        self.client = client or CollectionClient(ENDPOINT, auth=(account.user, account.password),
             retry=False, timeout=25, trust_env=False, follow_redirects=False,
             headers={"Accept-Encoding":"identity","Cache-Control":"no-cache"})
 
@@ -145,6 +150,8 @@ def exchange(remote, data=None, base="", *, force=(), take=(), automatic=False):
         return Result("conflict",heads=heads)
     if data is None:
         raise SyncError("请先在已同步设备上处理冲突。")
+    if len(names)>=499:
+        raise SyncError("已保留 499 个版本，请更换同步名后继续上传。")
     name = revision(data,heads)
     remote.put(name,data)
     if remote.get(name)!=data:

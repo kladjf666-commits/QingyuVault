@@ -9,7 +9,7 @@ from cheroot.wsgi import Server
 
 from wsgidav.wsgidav_app import WsgiDAVApp
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from nutstore import Account, Dav, exchange, Client
+from nutstore import Account, Dav, exchange, CollectionClient
 from vault import Vault, Entry
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp:
     threading.Thread(target=server.serve,daemon=True).start()
     base = f"http://127.0.0.1:{server.bind_addr[1]}/dav/"
     account = Account("unit","mock")
-    remote = Dav(account,Client(base,retry=False,trust_env=False,auth=("unit","mock")))
+    remote = Dav(account,CollectionClient(base,retry=False,trust_env=False,auth=("unit","mock")))
     password = "sample-password-青屿"
     vault = Vault.new(root/"mock.kdbx",password).change([Entry("Test","unit","synthetic")])
     pushed = exchange(remote,vault.data)

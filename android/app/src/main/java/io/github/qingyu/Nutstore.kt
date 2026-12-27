@@ -116,6 +116,7 @@ class Nutstore(account:CloudAccount, endpoint:String="https://dav.jianguoyun.com
         if (heads.isNotEmpty() && force.isEmpty() && (heads.size>1 || base!=heads.first()))
             return CloudResult("conflict",heads=heads)
         if (data==null) throw SyncError("请在已同步设备上处理冲突")
+        if (names.size>=499) throw SyncError("已保留 499 个版本，请更换同步名后继续上传")
         val name=revision(data,heads)
         client.put(url+name,data,"application/octet-stream")
         if (!get(name).contentEquals(data) || tips(list(false))!=listOf(name))
