@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    paths-ignore: ['android/**', 'scripts/interop.py', '.github/workflows/android.yml', '**.md', '.gitignore']
     tags: ['v*']
   workflow_dispatch:
 permissions:

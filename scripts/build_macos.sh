@@ -14,6 +14,7 @@ python -m PyInstaller --onedir --windowed --noconfirm --name QingyuVault \
   --icon build/qingyu.icns --add-data 'brands.json:.' --add-data 'dial-flat.png:.' \
   --collect-data pykeepass --copy-metadata pykeepass --exclude-module tkinter \
   --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick app.py
+codesign --force --deep --sign - dist/QingyuVault.app
 codesign --verify --deep --strict dist/QingyuVault.app
 QT_QPA_PLATFORM=offscreen dist/QingyuVault.app/Contents/MacOS/QingyuVault --self-test
 ditto -c -k --keepParent dist/QingyuVault.app "dist/QingyuVault-macOS-$arch.zip"
