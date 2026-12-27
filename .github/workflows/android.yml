@@ -1,0 +1,48 @@
+name: Android
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml', 'scripts/interop.py', 'vault.py', 'dial-flat.png', 'brands.json']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Prepare tools and synthetic database
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "QINGYU_TEST_DIR=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
+          python -m pip install pykeepass==4.2.0
+          QINGYU_TEST_DIR="$RUNNER_TEMP/fixtures" python scripts/interop.py create
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and check desktop interoperability
+        run: |
+          cd android
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+          cd ..
+          python scripts/interop.py verify
+      - name: Run Android 15 device tests
+        timeout-minutes: 10
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w io.github.kladjf666.qingyuvault.test/io.github.qingyu.SmokeTest | tee "$RUNNER_TEMP/result"
+          grep -q QINGYU_PASS "$RUNNER_TEMP/result" || { adb logcat -b crash -d | tail -60; exit 1; }

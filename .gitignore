@@ -30,3 +30,7 @@ out/
 *.aab
 *.dmg
 *.app/
+local.properties
+.gradle/
+.kotlin/
+*.apks
