@@ -54,6 +54,14 @@ class SmokeTest : Instrumentation() {
         fun fill(s:String,value:String) = ui(s) { (it as EditText).setText(value) }
         try {
             ui("打开密码库")
+            // Mirror ACTION_CREATE_DOCUMENT, which returns an existing empty document.
+            checkNotNull(resolver.openOutputStream(uri,"wt")).use { it.flush() }
+            val documents=Documents(targetContext)
+            check(documents.read(uri).isEmpty())
+            val probe=VaultModel.create("synthetic-test-01").seal()
+            documents.write(uri,ByteArray(0),probe)
+            checkNotNull(resolver.openOutputStream(uri,"wt")).use { it.flush() }
+            check(documents.read(uri).isEmpty())
             runOnMainSync { activity.onActivityResult(11,Activity.RESULT_OK,Intent().setData(uri)) }
             fill("主密码，至少 10 个字符","synthetic-test-01")
             fill("再次输入主密码","synthetic-test-01")
