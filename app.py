@@ -27,6 +27,10 @@ if sys.platform=="win32":
     from cloud_ui import Cloud
 HOME = (Path.home()/"Library"/"Application Support"/"QingyuVault" if MAC else
         Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent)
+if sys.platform=="win32" and len(sys.argv)==3 and sys.argv[1]=="--profile-dir":
+    profile=Path(sys.argv[2])
+    if profile.is_absolute() and not profile.drive.startswith("\\\\") and profile.is_dir():
+        HOME=profile
 DEFAULT = (Path.home()/"Documents" if MAC else HOME) / "青屿.kdbx"
 
 

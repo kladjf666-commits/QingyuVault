@@ -6,6 +6,7 @@ import app.keemobile.kotpass.database.header.KdfParameters
 import app.keemobile.kotpass.database.modifiers.*
 import app.keemobile.kotpass.models.*
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 
 const val NOTE = "Qingyu.SecureNote"
@@ -25,6 +26,20 @@ data class Record(val group: Group, val item: Entry) {
 
 class VaultModel(val db: KeePassDatabase) {
     init { require(db is KeePassDatabase.Ver4x) }
+    private var verified:ByteArray?=null
+
+    private fun bind(bytes:ByteArray) {
+        verified=MessageDigest.getInstance("SHA-256").digest(bytes)
+    }
+
+    fun authenticated(bytes:ByteArray):Boolean =
+        verified?.contentEquals(MessageDigest.getInstance("SHA-256").digest(bytes))==true
+
+    fun reopen(bytes:ByteArray):VaultModel {
+        require(bytes.size in 1..LIMIT)
+        return VaultModel(KeePassDatabase.decode(bytes.inputStream(),db.credentials,validateHashes=true))
+            .also { it.bind(bytes) }
+    }
     val groups = buildList {
         fun visit(group: Group) {
             if (group.uuid == db.content.meta.recycleBinUuid) return
@@ -78,6 +93,7 @@ class VaultModel(val db: KeePassDatabase) {
         // Validate the newly encrypted file before handing it to a document provider.
         val check = KeePassDatabase.decode(bytes.inputStream(),db.credentials)
         require(check.content.group.uuid == db.content.group.uuid)
+        bind(bytes)
         return bytes
     }
 
@@ -86,7 +102,8 @@ class VaultModel(val db: KeePassDatabase) {
         private fun credentials(password:String) = Credentials.from(EncryptedValue.fromString(password))
         fun open(bytes: ByteArray, password: String): VaultModel {
             require(bytes.size in 1..LIMIT)
-            return VaultModel(KeePassDatabase.decode(bytes.inputStream(),credentials(password)))
+            return VaultModel(KeePassDatabase.decode(bytes.inputStream(),credentials(password),validateHashes=true))
+                .also { it.bind(bytes) }
         }
         fun create(password: String): VaultModel {
             require(password.length >= 10 && password.isNotBlank())

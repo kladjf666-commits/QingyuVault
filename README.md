@@ -4,7 +4,7 @@
 
 [下载 Windows 便携版](https://github.com/kladjf666-commits/QingyuVault/releases/latest/download/QingyuVault-windows-x64.exe) · [版本与校验文件](https://github.com/kladjf666-commits/QingyuVault/releases) · [使用说明](使用说明.md) · [安全与发布](SECURITY.md)
 
-[下载 Android 版](https://github.com/kladjf666-commits/QingyuVault/releases/download/v1.3.0/QingyuVault-android.apk) · [macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [坚果云同步与使用说明](跨平台.md)
+[下载 Android 版](https://github.com/kladjf666-commits/QingyuVault/releases/download/v1.3.1/QingyuVault-android.apk) · [macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [坚果云同步与使用说明](跨平台.md)
 
 ![青屿密码库，使用虚构数据展示](docs/library.png)
 

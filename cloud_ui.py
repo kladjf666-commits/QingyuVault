@@ -13,7 +13,7 @@ from win32ctypes.pywin32 import win32cred
 
 from design import label, field, layout, button, panel, INK, MUTED, TEAL
 from dialogs import warn
-from nutstore import Account, SyncError, sync
+from nutstore import Account, EncryptedSnapshot, SyncError, sync
 from vault import Vault, write_file, read
 
 
@@ -217,7 +217,7 @@ class Cloud(QObject):
             try:
                 if v and read(v.path)!=v.data:
                     raise SyncError("本机文件已变更，请重新打开后再同步。")
-                result=sync(a,v.data if v else None,base,force=force,take=take,automatic=automatic)
+                result=sync(a,EncryptedSnapshot(v) if v else None,base,force=force,take=take,automatic=automatic)
                 if result.data and master:
                     loaded=verify(result.data,dest or v.path,master,v.root_id if v else None)
             except SyncError as exc:

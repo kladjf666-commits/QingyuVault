@@ -1,7 +1,6 @@
 @file:Suppress("DEPRECATION")
 package io.github.qingyu
 
-import app.keemobile.kotpass.database.decode
 
 import android.app.Activity
 import android.content.*
@@ -387,14 +386,14 @@ class MainActivity : Activity() {
         val id=generation+1
         task("正在同步坚果云…",{
             if (dest==null && !documents.read(uri).contentEquals(before)) throw Changed()
-            val result=Nutstore(a).exchange(if (dest==null) before else null,base,force,take,automatic)
+            val upload=if (dest==null) EncryptedSnapshot(requireNotNull(original),before) else null
+            val result=Nutstore(a).exchange(upload,base,force,take,automatic)
             var loaded=original
             if (result.bytes!=null) {
                 val bytes=result.bytes
                 loaded=try {
                     if (original==null) VaultModel.open(bytes,key)
-                    else VaultModel(app.keemobile.kotpass.database.KeePassDatabase.decode(
-                        bytes.inputStream(),original.db.credentials))
+                    else original.reopen(bytes)
                 } catch (_:Exception) { throw SyncError("云端库无法解锁，请核对主密码或从锁定页另存下载") }
                 if (original!=null && loaded.db.content.group.uuid!=original.db.content.group.uuid)
                     throw SyncError("不同密码库，请从锁定页另存下载")

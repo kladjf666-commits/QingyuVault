@@ -1,9 +1,12 @@
 """Append-only synchronization of encrypted KDBX snapshots on Nutstore WebDAV."""
 from dataclasses import dataclass
 from hashlib import sha256
+import io
 import re
 
+from pykeepass import PyKeePass
 from webdav4.client import Client, ResourceNotFound, ResourceAlreadyExists, HTTPError
+from vault import Vault
 
 ENDPOINT = "https://dav.jianguoyun.com/dav/"
 LIMIT = 16 * 1024 * 1024
@@ -34,8 +37,54 @@ class Account:
 
 
 def check(data):
-    if not 12 <= len(data) <= LIMIT or not data.startswith(MAGIC):
-        raise SyncError("仅支持 16 MiB 以内的加密 KDBX 文件。")
+    if (not isinstance(data,bytes) or not 12 <= len(data) <= LIMIT or
+            not data.startswith(MAGIC) or data[10:12]!=b"\x04\x00"):
+        raise SyncError("仅同步 16 MiB 以内的加密 KDBX 4 文件。")
+
+
+def check_envelope(data):
+    """Reject public annotations and bytes outside KDBX 4. PyKeePass authenticates the contents."""
+    check(data)
+    pos=12
+    seen=set()
+    invalid="密码库有额外公开字段或不完整，已阻止上传。"
+    while True:
+        if pos+5>len(data):
+            raise SyncError(invalid)
+        tag=data[pos]
+        size=int.from_bytes(data[pos+1:pos+5],"little")
+        pos+=5
+        if tag in seen or tag not in (0,2,3,4,7,11,12) or pos+size>len(data):
+            raise SyncError(invalid)
+        seen.add(tag)
+        if tag==12 and data[pos:pos+size]!=b"\0\1\0":
+            raise SyncError(invalid)
+        if tag==0:
+            if data[pos:pos+size]!=b"\r\n\r\n":
+                raise SyncError(invalid)
+            break
+        pos+=size
+
+
+@dataclass(frozen=True,repr=False,init=False)
+class EncryptedSnapshot:
+    data: bytes
+
+    def __init__(self,vault):
+        if not isinstance(vault,Vault):
+            raise SyncError("只允许同步已解锁验证的加密密码库。")
+        data=vault.data
+        check_envelope(data)
+        try:
+            source=io.BytesIO(data)
+            verified=PyKeePass(source,transformed_key=vault._key)
+            if (source.tell()!=len(data) or verified.version[0]!=4 or
+                    str(verified.root_group.uuid)!=vault.root_id or
+                    verified.encryption_algorithm not in ("aes256","chacha20","twofish")):
+                raise ValueError
+        except Exception:
+            raise SyncError("本机密码库未通过加密完整性验证，已阻止上传。") from None
+        object.__setattr__(self,"data",data)
 
 
 def revision(data, parents):
@@ -65,6 +114,11 @@ def tips(names):
 
 
 class CollectionClient(Client):
+    def __init__(self,base_url,**kwargs):
+        if not str(base_url).startswith("https://"):
+            raise SyncError("同步必须使用 HTTPS。")
+        super().__init__(base_url,**kwargs)
+
     def join_url(self, path, add_trailing_slash=False):
         return super().join_url(path,add_trailing_slash or path.endswith("/"))
 
@@ -110,10 +164,10 @@ class Dav:
             raise SyncError("云端文件校验失败，本机文件未被替换。")
         return data
 
-    def put(self, name, data):
-        if not matches(name,data):
+    def put(self, name, snapshot):
+        if not isinstance(snapshot,EncryptedSnapshot) or not matches(name,snapshot.data):
             raise SyncError("加密库校验失败。")
-        self.client.request("PUT", self.folder+name, content=data,
+        self.client.request("PUT", self.folder+name, content=snapshot.data,
             headers={"Content-Type":"application/octet-stream","If-None-Match":"*"})
 
     def close(self):
@@ -128,10 +182,11 @@ class Result:
     heads: tuple = ()
 
 
-def exchange(remote, data=None, base="", *, force=(), take=(), automatic=False):
+def exchange(remote, snapshot=None, base="", *, force=(), take=(), automatic=False):
     """Never overwrite an object. Recheck the exact heads after conflict confirmation."""
-    if data is not None:
-        check(data)
+    if snapshot is not None and not isinstance(snapshot,EncryptedSnapshot):
+        raise SyncError("拒绝同步未经验证的文件。")
+    data=snapshot.data if snapshot is not None else None
     names = remote.list(data is not None and not base and not automatic)
     heads = tips(names)
     if (force or take) and (force or take) != heads:
@@ -153,7 +208,7 @@ def exchange(remote, data=None, base="", *, force=(), take=(), automatic=False):
     if len(names)>=499:
         raise SyncError("已保留 499 个版本，请更换同步名后继续上传。")
     name = revision(data,heads)
-    remote.put(name,data)
+    remote.put(name,snapshot)
     if remote.get(name)!=data:
         raise SyncError("云端回读校验失败，请稍后重试。")
     latest = tips(remote.list(False))

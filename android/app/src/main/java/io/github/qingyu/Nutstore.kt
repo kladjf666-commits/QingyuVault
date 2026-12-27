@@ -5,6 +5,8 @@ import com.thegrizzlylabs.sardineandroid.impl.SardineException
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -20,8 +22,47 @@ class CloudAccount(val user:String, val password:String, val name:String, val au
 private val pattern=Regex("""q[0-9a-f]{32}(?:-[0-9a-f]{32}){0,5}\.kdbx""")
 private val magic=byteArrayOf(3,-39,-94,-102,103,-5,75,-75)
 private fun checkBytes(data:ByteArray) {
-    if (data.size !in 12..LIMIT || !data.copyOfRange(0,8).contentEquals(magic))
-        throw SyncError("仅支持 16 MiB 以内的 KDBX 文件")
+    if (data.size !in 12..LIMIT || !data.copyOfRange(0,8).contentEquals(magic) ||
+        data[10].toInt()!=4 || data[11].toInt()!=0)
+        throw SyncError("仅同步 16 MiB 以内的加密 KDBX 4 文件")
+}
+
+/** Only bytes authenticated by Kotpass may enter the upload path. */
+class EncryptedSnapshot(model:VaultModel,source:ByteArray) {
+    private val bytes:ByteArray
+    init {
+        checkBytes(source)
+        bytes=source.copyOf()
+        if (!model.authenticated(bytes)) throw SyncError("密码库未通过验证，已阻止上传")
+        // Check outer framing only. Do not send annotations or trailing bytes ignored by readers.
+        try {
+            val input=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            input.position(12)
+            val seen=mutableSetOf<Int>()
+            while (true) {
+                val tag=input.get().toInt()
+                val size=input.int
+                require(size in 0..input.remaining() && seen.add(tag) && tag in setOf(0,2,3,4,7,11,12))
+                if (tag==0) {
+                    require(size==4 && input.int==0x0a0d0a0d)
+                    break
+                }
+                if (tag==12) {
+                    require(size==3 && input.short.toInt()==256 && input.get().toInt()==0)
+                } else input.position(input.position()+size)
+            }
+            input.position(input.position()+64)
+            while (true) {
+                input.position(input.position()+32)
+                val count=input.int
+                if (count==0) break
+                require(count in 1..input.remaining())
+                input.position(input.position()+count)
+            }
+            require(!input.hasRemaining())
+        } catch (_:Exception) { throw SyncError("文件有多余公开字段或尾部内容，已阻止上传") }
+    }
+    fun copyBytes()=bytes.copyOf()
 }
 
 private fun revision(data:ByteArray,parents:List<String>):String {
@@ -50,14 +91,17 @@ private fun tips(names:Set<String>):List<String> {
 class CloudResult(val action:String,val name:String="",val bytes:ByteArray?=null,
                   val heads:List<String> = emptyList())
 
-class Nutstore(account:CloudAccount, endpoint:String="https://dav.jianguoyun.com/dav/") {
+class Nutstore internal constructor(account:CloudAccount, endpoint:String, builder:OkHttpClient.Builder) {
+    constructor(account:CloudAccount):this(account,"https://dav.jianguoyun.com/dav/",OkHttpClient.Builder())
+    init { require(endpoint.startsWith("https://")) }
     private val folder=account.folder
     private val url=endpoint+folder+"/"
-    private val client=OkHttpSardine(OkHttpClient.Builder()
+    private val client=OkHttpSardine(builder
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(35,TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val request=chain.request()
+            require(request.isHttps)
             val builder=request.newBuilder()
                 .header("Authorization",Credentials.basic(account.user,account.password,Charsets.UTF_8))
                 .header("Cache-Control","no-cache")
@@ -98,9 +142,9 @@ class Nutstore(account:CloudAccount, endpoint:String="https://dav.jianguoyun.com
         return bytes
     }
 
-    fun exchange(data:ByteArray?=null, base:String="", force:List<String> = emptyList(),
+    fun exchange(snapshot:EncryptedSnapshot?=null, base:String="", force:List<String> = emptyList(),
                  take:List<String> = emptyList(), automatic:Boolean=false):CloudResult {
-        if (data!=null) checkBytes(data)
+        val data=snapshot?.copyBytes()
         val names=list(data!=null && base.isEmpty() && !automatic)
         val heads=tips(names)
         if ((force.isNotEmpty() && force!=heads) || (take.isNotEmpty() && take!=heads))

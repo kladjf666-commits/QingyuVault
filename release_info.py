@@ -6,7 +6,7 @@ import re
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 REPOSITORY = "kladjf666-commits/QingyuVault"
 ASSET = "QingyuVault-windows-x64.exe"
 PUBLIC_KEY = "b56c79c46b672dd7a13e7831fbb61456196e543b47698f66ce2d893b5bf08820"
