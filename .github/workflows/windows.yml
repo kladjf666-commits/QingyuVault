@@ -1,0 +1,75 @@
+name: Windows build and release
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install verified Windows dependencies
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-windows.txt
+      - name: Test with synthetic data
+        run: |
+          .\.venv\Scripts\python.exe -m unittest -v
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          .\.venv\Scripts\python.exe check_ui.py
+          if ($LASTEXITCODE) { throw 'UI failed' }
+          .\.venv\Scripts\python.exe check_icons.py
+      - name: Package and self-test
+        run: |
+          .\build.ps1
+          Copy-Item -LiteralPath 'dist\青屿密码库-新版.exe' -Destination 'dist\QingyuVault-windows-x64.exe'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/QingyuVault-windows-x64.exe
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.repository == 'kladjf666-commits/QingyuVault' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: release
+      - name: Install signing library
+        run: |
+          Select-String -Path requirements-windows.txt -Pattern '^(cryptography|cffi|pycparser)==' | ForEach-Object Line | Set-Content signer.txt
+          python -m pip install --require-hashes --only-binary=:all: -r signer.txt
+      - name: Sign versioned manifest
+        env:
+          QINGYU_RELEASE_KEY: ${{ secrets.QINGYU_RELEASE_KEY }}
+        run: python scripts/sign_release.py release "$env:GITHUB_REF_NAME"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" --verify-tag --generate-notes release/QingyuVault-windows-x64.exe release/update.json release/SHA256SUMS.txt
+

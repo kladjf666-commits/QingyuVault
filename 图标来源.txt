@@ -1,0 +1,140 @@
+青屿 · 本地图标库
+图标仅用于标识对应的平台，商标及图形权利归各自权利人所有。
+SVG Logos / Iconify @iconify-json/logos 1.2.21 · https://github.com/gilbarbara/logos
+Simple Icons 16.42.0 · https://simpleicons.org/ · CC0-1.0（不涉及商标授权）
+其他图标来自下列公开站点。
+
+12306    https://apps.apple.com/cn/app/id564818797
+163邮箱    https://mail.163.com/favicon.ico
+126邮箱    https://mail.126.com/favicon.ico
+360    https://apps.apple.com/cn/app/id441216572
+4399    https://www.4399.com/favicon.ico
+QQ    https://apps.apple.com/cn/app/id444934666
+QQ邮箱    https://apps.apple.com/cn/app/id473225145
+微信    https://apps.apple.com/cn/app/id414478124
+微博    Simple Icons / sinaweibo
+百度    https://www.baidu.com/favicon.ico
+百度网盘    https://apps.apple.com/cn/app/id547166701
+支付宝    https://www.alipay.com/favicon.ico
+淘宝    https://www.taobao.com/favicon.ico
+天猫    https://www.tmall.com/favicon.ico
+京东    https://www.jd.com/favicon.ico
+拼多多    https://apps.apple.com/cn/app/id1044283059
+美团    https://www.meituan.com/favicon.ico
+饿了么    https://h5.ele.me/favicon.ico
+滴滴    https://apps.apple.com/cn/app/id554499054
+携程    https://apps.apple.com/cn/app/id379395415
+抖音    https://www.douyin.com/favicon.ico
+快手    Simple Icons / kuaishou
+小红书    https://www.xiaohongshu.com/favicon.ico
+哔哩哔哩    Simple Icons / bilibili
+爱奇艺    https://www.iqiyi.com/favicon.ico
+优酷    https://www.youku.com/favicon.ico
+腾讯视频    https://v.qq.com/favicon.ico
+QQ音乐    https://y.qq.com/favicon.ico
+网易云音乐    https://music.163.com/favicon.ico
+酷狗    https://apps.apple.com/cn/app/id472208016
+知乎    https://www.zhihu.com/favicon.ico
+豆瓣    Simple Icons / douban
+百度贴吧    https://tieba.baidu.com/favicon.ico
+CSDN    Simple Icons / csdn
+Gitee    https://gitee.com/favicon.ico
+钉钉    https://apps.apple.com/cn/app/id930368978
+飞书    https://www.feishu.cn/favicon.ico
+WPS    https://www.wps.cn/favicon.ico
+阿里云    https://www.aliyun.com/favicon.ico
+腾讯云    https://cloud.tencent.com/favicon.ico
+阿里云盘    https://www.alipan.com/favicon.ico
+夸克    https://pan.quark.cn/favicon.ico
+小米    https://www.mi.com/favicon.ico
+华为    https://www.huawei.com/favicon.ico
+OPPO    https://www.oppo.com/favicon.ico
+Vivo    https://www.vivo.com/favicon.ico
+网易    https://mail.163.com/favicon.ico
+WeGame    https://www.wegame.com.cn/favicon.ico
+米哈游    Simple Icons / mihoyo
+UU加速器    https://uu.163.com/favicon.ico
+Epic Games    Simple Icons / epicgames
+战网    Simple Icons / battledotnet
+Xbox    https://www.xbox.com/favicon.ico
+PlayStation    Simple Icons / playstation
+任天堂    https://www.nintendo.com/favicon.ico
+EA    Simple Icons / ea
+育碧    Simple Icons / ubisoft
+Amazon    https://www.amazon.com/favicon.ico
+Outlook    https://apps.apple.com/cn/app/id951937596
+iCloud    Simple Icons / icloud
+豆包    https://apps.apple.com/cn/app/id6459478672
+Kimi    https://www.kimi.com/favicon.ico
+千问    https://qwen.ai/favicon.ico
+学信网    https://www.chsi.com.cn/favicon.ico
+中国银行    https://apps.apple.com/cn/app/id399608199
+招商银行    https://apps.apple.com/cn/app/id392899425
+工商银行    https://www.icbc.com.cn/favicon.ico
+建设银行    https://apps.apple.com/cn/app/id391965015
+农业银行    https://apps.apple.com/cn/app/id515651240
+中国移动    https://apps.apple.com/cn/app/id583700738
+中国联通    https://apps.apple.com/cn/app/id416457422
+中国电信    https://www.189.cn/favicon.ico
+Google    SVG Logos / google-icon
+Gmail    SVG Logos / google-gmail-2020
+Google Drive    SVG Logos / google-drive-2020
+Google Play    SVG Logos / google-play-icon
+Gemini    SVG Logos / google-gemini-icon
+YouTube    SVG Logos / youtube-icon
+Apple ID    SVG Logos / apple
+Microsoft    SVG Logos / microsoft-icon
+Windows    SVG Logos / microsoft-windows-icon
+OneDrive    SVG Logos / microsoft-onedrive
+Teams    SVG Logos / microsoft-teams
+Adobe    SVG Logos / adobe-icon
+Photoshop    SVG Logos / adobe-photoshop
+Premiere    SVG Logos / adobe-premiere
+Facebook    SVG Logos / facebook
+Instagram    SVG Logos / instagram-icon
+Twitter    SVG Logos / twitter
+X    SVG Logos / x
+WhatsApp    SVG Logos / whatsapp-icon
+Telegram    SVG Logos / telegram
+Discord    SVG Logos / discord-icon
+TikTok    SVG Logos / tiktok-icon
+Reddit    SVG Logos / reddit-icon
+LinkedIn    SVG Logos / linkedin-icon
+Pinterest    SVG Logos / pinterest
+Snapchat    Simple Icons / snapchat
+Steam    SVG Logos / steam
+Riot Games    Simple Icons / riotgames
+Twitch    SVG Logos / twitch
+Spotify    SVG Logos / spotify-icon
+Netflix    SVG Logos / netflix-icon
+PayPal    SVG Logos / paypal
+Stripe    Simple Icons / stripe
+eBay    Simple Icons / ebay
+Shopify    SVG Logos / shopify
+Dropbox    SVG Logos / dropbox
+ProtonMail    Simple Icons / protonmail
+ChatGPT    SVG Logos / openai-icon
+DeepSeek    SVG Logos / deepseek-icon
+Claude    SVG Logos / claude-icon
+Notion    SVG Logos / notion-icon
+GitHub    SVG Logos / github-icon
+GitLab    SVG Logos / gitlab-icon
+Bitbucket    SVG Logos / bitbucket
+Docker    SVG Logos / docker-icon
+npm    SVG Logos / npm-icon
+Cloudflare    SVG Logos / cloudflare-icon
+AWS    SVG Logos / aws
+Azure    SVG Logos / microsoft-azure
+Vercel    SVG Logos / vercel-icon
+Netlify    SVG Logos / netlify-icon
+WordPress    SVG Logos / wordpress-icon
+Figma    SVG Logos / figma
+Slack    SVG Logos / slack-icon
+Zoom    SVG Logos / zoom-icon
+Firefox    SVG Logos / firefox
+Bitwarden    Simple Icons / bitwarden
+1Password    Simple Icons / 1password
+Evernote    Simple Icons / evernote
+Obsidian    Simple Icons / obsidian
+Speedtest    Simple Icons / speedtest
+Roblox    Simple Icons / roblox

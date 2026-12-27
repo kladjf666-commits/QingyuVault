@@ -1,0 +1,8 @@
+PySide6_Essentials==6.12.1
+pykeepass==4.2.0
+argon2-cffi==25.1.0
+pycryptodomex==3.24.2
+lxml==6.1.2
+construct==2.10.70
+pyinstaller==6.22.3
+cryptography==50.0.2

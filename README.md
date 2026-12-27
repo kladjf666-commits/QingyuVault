@@ -1,0 +1,42 @@
+# 青屿密码库 · QingyuVault
+
+本地密码管理器，使用 KDBX 4 加密文件保存账号、密码和私密笔记。无需注册，默认离线。
+
+[下载 Windows 便携版](https://github.com/kladjf666-commits/QingyuVault/releases/latest/download/QingyuVault-windows-x64.exe) · [版本与校验文件](https://github.com/kladjf666-commits/QingyuVault/releases) · [使用说明](使用说明.md) · [安全与发布](SECURITY.md)
+
+![青屿密码库，使用虚构数据展示](docs/library.png)
+
+## 常用功能
+
+- 从记事本导入文本，配对相邻的账号和密码。未识别的行可以手动匹配、转为笔记或批量移除。
+- 搜索、收藏、自定义分类、生成密码和回收站。双击条目复制密码，30 秒后尝试清理本次复制的内容。
+- 本地匹配平台图标。可主动选择 Apple 或 Google 的图标查询，发送前核对搜索词，支持批量预览。
+- KDBX 4 密码库可在 KeePassXC 等兼容客户端打开。跨设备使用时通过自己的同步目录共享加密文件，避免并发改写。
+- Windows 便携版在「设置与备份」中提供手动更新和可选的自动更新。应用验签后才会安装更新。
+
+![三种外观](docs/themes.png)
+
+## 使用前请读
+
+新建库使用 AES-256 和 Argon2id。主密码遗失无法找回。请先用测试条目熟悉导入、备份和恢复流程，并始终保留独立加密备份。程序未经独立安全审计。首次下载请在可信设备上核对来源，勿从共享可写目录运行。
+
+## 开发
+
+Windows x64，Python 3.14。在项目根目录用 PowerShell 执行以下命令。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: -r requirements-windows.txt
+.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe check_ui.py
+.\.venv\Scripts\python.exe check_icons.py
+.\.venv\Scripts\python.exe app.py
+.\build.ps1
+```
+
+测试仅用虚构数据。图标测试默认离线，可加 `--online` 访问公开示例。构建脚本会运行打包后的自检。工作流在推送主分支和提交 PR 时构建，发布流程见 [SECURITY.md](SECURITY.md)。
+
+## 许可
+
+本项目代码使用 [GPL-3.0-only](LICENSE)。依赖及其许可证见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。第三方名称与图标归各自权利人所有，使用范围请参阅[图标来源](图标来源.txt)。[转盘插画说明](插画说明.md)。
+
