@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(79,105,110)
     private val white = Color.WHITE
     private val documents by lazy { Documents(applicationContext) }
+    private val logos by lazy { Logos(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private var pendingClip: String? = null
@@ -317,6 +318,7 @@ class MainActivity : Activity() {
     private fun library() {
         val model=db ?: return
         val body=page(false) { lock() }
+        val icons=android.util.LruCache<UUID,android.graphics.Bitmap>(32)
         body.put(row().apply {
             put(label("青屿",26,ink,true),0,1f)
             put(button("新建分类") { category() })
@@ -353,7 +355,14 @@ class MainActivity : Activity() {
                 return row().apply {
                     background=box(white)
                     setPadding(dp(12),dp(12),dp(12),dp(12))
-                    put(label(if (r.isNote) "记" else r.title.take(1).ifEmpty { "密" },18,jade,true).apply {
+                    val logo=icons.get(r.item.uuid) ?: logos.icon(model,r)?.also { icons.put(r.item.uuid,it) }
+                    if (logo!=null) put(ImageView(this@MainActivity).apply {
+                        minimumWidth=dp(40)
+                        maxWidth=dp(40)
+                        adjustViewBounds=true
+                        setImageBitmap(logo)
+                    },0,height=dp(40))
+                    else put(label(if (r.isNote) "记" else r.title.take(1).ifEmpty { "密" },18,jade,true).apply {
                         gravity=Gravity.CENTER
                         minWidth=dp(40)
                         background=box(if (r.isNote) 0xffffedbf.toInt() else mint,13)

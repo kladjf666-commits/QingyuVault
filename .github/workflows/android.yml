@@ -38,11 +38,13 @@ jobs:
           sudo chmod 666 /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
           echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
-          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
-          adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+          adb start-server
+          trap 'tail -40 "$RUNNER_TEMP/emulator.log"; adb logcat -b crash -d | tail -60' ERR
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 120 adb wait-for-device
+          timeout 180 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
           adb shell input keyevent 82
           adb install android/app/build/outputs/apk/debug/app-debug.apk
           adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w io.github.kladjf666.qingyuvault.test/io.github.qingyu.SmokeTest | tee "$RUNNER_TEMP/result"
+          timeout 240 adb shell am instrument -w io.github.kladjf666.qingyuvault.test/io.github.qingyu.SmokeTest | tee "$RUNNER_TEMP/result"
           grep -q QINGYU_PASS "$RUNNER_TEMP/result" || { adb logcat -b crash -d | tail -60; exit 1; }

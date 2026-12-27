@@ -20,7 +20,13 @@ android {
     }
     kotlinOptions { jvmTarget = '17' }
     sourceSets.main.res.srcDir layout.buildDirectory.dir("generated/illustration")
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir("generated/brands")
 }
+tasks.register("copyBrands", Copy) {
+    from("../../brands.json","../../图标来源.txt")
+    into(layout.buildDirectory.dir("generated/brands"))
+}
+preBuild.dependsOn("copyBrands")
 tasks.register("copyIllustration", Copy) {
     from("../../dial-flat.png")
     into(layout.buildDirectory.dir("generated/illustration/drawable-nodpi"))

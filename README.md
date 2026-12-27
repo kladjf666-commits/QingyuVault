@@ -4,9 +4,11 @@
 
 [下载 Windows 便携版](https://github.com/kladjf666-commits/QingyuVault/releases/latest/download/QingyuVault-windows-x64.exe) · [版本与校验文件](https://github.com/kladjf666-commits/QingyuVault/releases) · [使用说明](使用说明.md) · [安全与发布](SECURITY.md)
 
+[Android 与 macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [三端使用与编译说明](跨平台.md)
+
 ![青屿密码库，使用虚构数据展示](docs/library.png)
 
-## 常用功能
+## 桌面端常用功能
 
 - 从记事本导入文本，配对相邻的账号和密码。未识别的行可以手动匹配、转为笔记或批量移除。
 - 搜索、收藏、自定义分类、生成密码和回收站。双击条目复制密码，30 秒后尝试清理本次复制的内容。
