@@ -1,4 +1,7 @@
-# 青屿密码库 · QingyuVault
+<p align="center"><img src="site/icon.svg" width="76" alt="青屿密码库"></p>
+<h1 align="center">青屿密码库 · QingyuVault</h1>
+<p align="center"><strong>你的密码，由你保管。</strong><br>Windows · Android · macOS</p>
+<p align="center"><a href="https://kladjf666-commits.github.io/QingyuVault/"><strong>官方网站 ↗</strong></a>　·　<a href="https://kladjf666-commits.github.io/QingyuVault/#privacy">加密演示</a>　·　<a href="https://kladjf666-commits.github.io/QingyuVault/releases.html">下载与版本记录</a>　·　<a href="https://kladjf666-commits.github.io/QingyuVault/#sync">坚果云教程</a></p>
 
 本地密码管理器，使用 KDBX 4 加密文件保存账号、密码和私密笔记。无需注册，默认离线。
 
@@ -6,7 +9,7 @@
 
 [下载 Android 版](https://github.com/kladjf666-commits/QingyuVault/releases/download/v1.3.1/QingyuVault-android.apk) · [macOS 预览版](https://github.com/kladjf666-commits/QingyuVault/releases/tag/preview-1.2.0) · [坚果云同步与使用说明](跨平台.md)
 
-![青屿密码库，使用虚构数据展示](docs/library.png)
+![青屿密码库，使用虚构数据展示](docs/current-library.png)
 
 ## 桌面端常用功能
 

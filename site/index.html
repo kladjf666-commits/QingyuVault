@@ -1,0 +1,70 @@
+<section class="hero"><div class="wrap split">
+<div class="intro">
+<a class="pill" href="releases.html#history"><i></i> v@VERSION@ 已发布 <span>更新记录 ↗</span></a>
+<h1>你的密码，<br><em>由你保管</em>。</h1>
+<p>在本地加密保存账号、密码和私密笔记。无需注册，离线可用，也可以通过坚果云同步。</p>
+<div class="actions"><a class="btn primary" href="@WIN@" id="quick"><svg><use href="#down"/></svg>下载 Windows 版</a><a class="link" href="releases.html">所有平台 →</a></div>
+<div class="devices">Windows　 /　 Android　 /　 macOS 预览版</div>
+</div>
+<div class="preview"><div class="halo"></div><div class="window">
+<div class="chrome"><b></b><b></b><b></b><span>青屿密码库</span><small>交互示例</small></div>
+<div class="screen">
+<img src="dial-flat.png" alt="平面插画，带有笑脸的绿色密码转盘" width="1024" height="1536">
+<div id="locked" class="login"><div class="micro"><svg><use href="#lock"/></svg> 本地加密</div><h3>欢迎回来</h3>
+<div class="muted">示例密码库.kdbx</div><div class="dots">••••••••••</div>
+<button class="btn demo" id="unlock">解锁示例库 <span>→</span></button><small>仅使用虚构数据</small></div>
+<div id="unlocked" class="login" hidden><div class="micro">我的收藏 <button id="relock">锁定</button></div><h3>示例邮箱</h3>
+<div class="muted">demo@example.com</div><div class="dots" id="secret">••••••••••</div>
+<button id="reveal" class="btn demo">显示示例密码</button><small>仅使用虚构数据</small></div>
+</div></div></div>
+</div></section>
+
+<section class="wrap split tour" id="tour">
+<div class="shot"><img src="current-library.png" width="1140" height="735" loading="lazy" alt="Windows 版界面，左侧按分类浏览，右侧分别复制账号和密码"></div>
+<div><div class="eyebrow">01　日常使用</div><h2>找到它，双击复制。</h2>
+<ol class="steps">
+<li><h3>从记事本迁入</h3><p>桌面端识别相邻的账号和密码。剩下的内容可以手动配对、存成私密笔记或移除。</p></li>
+<li><h3>按分类找，按关键词搜</h3><p>把常用账号加入收藏，按名称、账号或网址搜索。支持自建分类和离线图标。</p></li>
+<li><h3>账号、密码分开复制</h3><p>电脑双击条目，手机点「复制密码」。约 30 秒后尝试清理本次复制的内容。</p></li></ol>
+</div></section>
+
+<section id="privacy" class="dark"><div class="wrap split"><div>
+<div class="eyebrow">02　加密演示</div>
+<h2>同步时，<br>云端能看到什么？</h2>
+<p>在三个位置之间切换，看看同一条示例密码如何从电脑到达手机。所有演示都在此页面完成。</p>
+<div class="switch" role="group" aria-label="切换演示位置">
+<button data-stage="0" aria-pressed="false"><svg><use href="#laptop"/></svg>电脑</button>
+<button data-stage="1" aria-pressed="true"><svg><use href="#cloud"/></svg>坚果云</button>
+<button data-stage="2" aria-pressed="false"><svg><use href="#phone"/></svg>手机</button>
+</div>
+</div>
+<div class="demo-card" aria-live="polite"><div class="micro"><svg><use href="#lock"/></svg><span id="stage">坚果云 · 已加密</span></div>
+<pre id="payload">QingyuVault-main / q… .kdbx
+
+a4 16 73 2f 8a 96 d3 b0
+06 cf 37 91 52 eb 9c e4
+ce 2b f1 04 78 63 c8 21</pre>
+<p id="explanation">示意密文。云端能看到目录名、文件大小和时间。库内账号、密码和笔记由主密码保护。</p>
+</div>
+</div></section>
+
+<section id="sync" class="wrap split guide"><div>
+<div class="eyebrow">03　坚果云同步</div>
+<h2>电脑保存，手机接着用。</h2>
+<p>Windows 和 Android 1.3 起提供可选的坚果云同步。第一次使用，先备份密码库。</p>
+<ol class="steps"><li><h3>分别生成应用密码</h3><p>按<a href="https://help.jianguoyun.com/?p=2064">坚果云授权指南 ↗</a>为两台设备分别创建应用密码。密码库主密码只在本机使用。</p></li>
+<li><h3>电脑先上传</h3><p>侧栏点「坚果云同步」，填坚果云账号和应用密码。同步名保留 main，点「立即同步」。</p></li>
+<li><h3>手机再下载</h3><p>在锁定页点「从坚果云下载」，选一个新文件。用相同的坚果云账号和同步名，再用原主密码解锁。</p></li></ol>
+<a class="link" href="@REPO@/blob/main/跨平台.md">自动同步、备份与冲突处理 ↗</a>
+</div>
+<div class="settings"><img src="nutstore.png" width="468" height="517" loading="lazy" alt="Windows 坚果云同步设置示例，含账号、应用密码、同步名和自动同步选项"></div></section>
+
+<section id="faq"><div class="wrap split"><div><div class="eyebrow">04　常见问题</div><h2>先了解，再使用。</h2><a class="link" href="@REPO@/blob/main/SECURITY.md">阅读安全说明 ↗</a></div>
+<div class="faq-list">
+<details open><summary>谁有解密密码库的钥匙？</summary><p>解锁密钥由你的主密码在设备上派生。青屿不托管解密密钥，主密码丢失后无法代为找回。请使用足够长且独一无二的主密码，并保留独立加密备份。</p></details>
+<details><summary>用了什么加密技术？</summary><p>新建库采用 KDBX 4，使用 AES-256-CBC 加密、Argon2id 派生密钥、HMAC-SHA-256 校验完整性。同步通过 HTTPS 传输加密文件。软件尚未经过独立安全审计。</p></details>
+<details><summary>两台设备同时修改怎么办？</summary><p>发现冲突时自动同步会暂停，保留各版本供选择。暂不自动合并条目。旧版会占用网盘空间，单库上限 16 MiB，每个同步名最多 499 个版本。不要让其他同步工具同时改写本地库。</p></details>
+<details><summary>哪些操作需要联网？</summary><p>管理本地密码可以离线完成。启用同步、检查软件更新或主动搜索图标时需要联网。联网查找图标会发送已确认的搜索词，请勿填入敏感信息。</p></details>
+<details><summary>Mac 能和 Windows 用同一个库吗？</summary><p>可以共用 KDBX 4 文件。Mac 预览版还未集成坚果云，可以在关闭密码库后复制加密文件。请确认版本一致并避免同时编辑。</p></details>
+</div></div></section>
+<section class="outro"><div class="wrap"><div><div class="eyebrow">05　下载客户端</div><h2>从本机的第一个密码库开始。</h2></div><a class="btn primary" href="releases.html">选择你的设备 <span>→</span></a></div></section>

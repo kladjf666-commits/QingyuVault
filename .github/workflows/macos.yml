@@ -2,7 +2,7 @@ name: macOS
 on:
   push:
     branches: [main]
-    paths-ignore: ['android/**', 'scripts/interop.py', '.github/workflows/android.yml', '**.md', '.gitignore']
+    paths-ignore: ['android/**', 'scripts/interop.py', '.github/workflows/android.yml', '**.md', '.gitignore', 'site/**', 'scripts/build_site.py', '.github/workflows/pages.yml', 'docs/**']
   pull_request:
   workflow_dispatch:
 permissions:
