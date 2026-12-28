@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from wsgidav.wsgidav_app import WsgiDAVApp
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from nutstore import Account, Dav, exchange, CollectionClient, EncryptedSnapshot
+from nutstore import Account, Dav, exchange, CollectionClient, EncryptedSnapshot, transform, PREFIX
 from vault import Vault, Entry
 
 def setup_tls(root,server):
@@ -56,27 +56,40 @@ with tempfile.TemporaryDirectory() as tmp:
     vault = Vault.new(root/"mock.kdbx",password).change([Entry(*markers)])
     upload=EncryptedSnapshot(vault)
     pushed = exchange(remote,upload)
-    assert exchange(remote).data == vault.data
+    assert exchange(remote,master=password).data == vault.data
     assert exchange(remote,upload,pushed.name).action=="same"
     print("webdav4 upload, download and compare OK",flush=True)
     if len(sys.argv)>1:
+        legacy=root/"cloud"/"QingyuVault-legacy"
+        legacy.mkdir()
+        old=legacy/(pushed.name[:-4]+".kdbx")
+        old.write_bytes(vault.data)
         env = dict(os.environ,QINGYU_MOCK_DAV=base,QINGYU_MOCK_CERT=cert)
         subprocess.run(sys.argv[1:],cwd="android",env=env,check=True)
+        assert old.read_bytes()==vault.data
+        assert transform(b"D",upload.secret,pushed.name,(legacy/pushed.name).read_bytes())==vault.data
+        print("Android legacy migration verified")
         pulled=exchange(remote,upload,pushed.name)
         assert pulled.action=="pull"
         (root/"result.kdbx").write_bytes(pulled.data)
-        assert Vault.open(root/"result.kdbx",password).entries[0].account=="from Android"
+        session_password=vault.session.get() if vault.session else password
+        assert Vault.open(root/"result.kdbx",session_password).entries[0].account=="from Android"
         edited=vault.change([Entry("Other","sample","synthetic")])
         assert exchange(remote,EncryptedSnapshot(edited),pushed.name).action=="conflict"
         print("desktop -> Android -> desktop OK, divergent changes detected")
-    received=list((root/"cloud").rglob("*.kdbx"))
+    current=root/"cloud"/"QingyuVault-main"
+    received=list(current.glob("*.pqc"))
+    assert not list(current.glob("*.kdbx"))
     assert len(received)==(2 if len(sys.argv)>1 else 1)
     for path in received:
         payload=path.read_bytes()
         assert all(s.encode() not in payload for s in markers+[password,"from Android"])
-        assert Vault.open(path,password).entries[0].password==markers[2]
+        assert payload.startswith(PREFIX) and vault.data not in payload
+        inner=root/"verified.kdbx"
+        inner.write_bytes(transform(b"D",upload.secret,path.name,payload))
+        assert Vault.open(inner,password).entries[0].password==markers[2]
         try:
-            Vault.open(path,"not-the-password")
+            Vault.open(inner,"not-the-password")
         except Exception:
             pass
         else:

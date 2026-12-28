@@ -45,15 +45,24 @@ class DavTest {
         val trust=tm.trustManagers.single() as X509TrustManager
         val tls=SSLContext.getInstance("TLS")
         tls.init(null,arrayOf(trust),null)
-        val client=Nutstore(account,url,OkHttpClient.Builder().sslSocketFactory(tls.socketFactory,trust))
-        val first=client.exchange()
+        fun connect(a:CloudAccount)=Nutstore(a,url,OkHttpClient.Builder().sslSocketFactory(tls.socketFactory,trust)) { request ->
+            val process=ProcessBuilder(System.getProperty("qingyu.helper"),"--sync").start()
+            process.outputStream.use { it.write(request) }
+            val result=process.inputStream.use { it.readBytes() }
+            if (process.waitFor()==0) result else null
+        }
+        val client=connect(account)
+        val password="sample-password-青屿"
+        assertThrows(SyncError::class.java) { client.exchange(master="wrong") }
+        val first=client.exchange(master=password)
         val bytes=first.bytes!!
+        assertArrayEquals(bytes,connect(CloudAccount("unit","mock","legacy",false)).exchange(master=password).bytes)
         val model=VaultModel.open(bytes,"sample-password-青屿")
         val e=model.records.single()
         val edited=model.save(e,e.group,e.title,"from Android",e.secret,e.notes,"",false,false)
         val update=edited.seal()
         assertEquals("push",client.exchange(EncryptedSnapshot(edited,update),first.name).action)
         assertEquals("conflict",client.exchange(EncryptedSnapshot(model,model.seal()),first.name).action)
-        assertArrayEquals(update,client.exchange().bytes)
+        assertArrayEquals(update,client.exchange(master=password).bytes)
     }
 }

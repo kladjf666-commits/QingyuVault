@@ -1,6 +1,8 @@
 """Local KDBX 4 storage. All file writes contain encrypted bytes only."""
 from dataclasses import dataclass
 import io
+import hashlib
+import sys
 import base64
 from lxml import etree
 import os
@@ -82,8 +84,8 @@ def read(path):
     return data
 
 
-def write_file(path: Path, data: bytes, previous=None):
-    if len(data) > LIMIT:
+def write_file(path: Path, data: bytes, previous=None, *, limit=LIMIT):
+    if len(data) > limit:
         raise ValueError
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False, suffix=".tmp")
     try:
@@ -164,9 +166,19 @@ def set_icon(kp, entry, brand, icons):
         entry._element.remove(ref)
 
 
+def sync_secret(password):
+    # Sensitive, session-only input to the independent per-version Argon2id KDF.
+    return hashlib.sha256(b"QingyuVault/PQ1/session\0" + password.encode("utf-8")).digest() if password else None
+
+
 class Vault:
     def __init__(self, path, data, kp):
         self.path, self.data, self._key = path, data, kp.transformed_key
+        self._sync_secret = sync_secret(kp.password)
+        self.session = None
+        if sys.platform=="win32" and kp.password:
+            from win_session import SessionPassword
+            self.session = SessionPassword(kp.password)
         if kp.version[0] != 4:
             raise ValueError("KDBX 4 required")
         self.root_id = str(kp.root_group.uuid)
@@ -214,12 +226,19 @@ class Vault:
         write_file(path, data, previous)
         return result
 
+    def end_session(self):
+        if self.session:
+            self.session.clear()
+        self._sync_secret = None
+
     def rekey(self, old, new):
         if not valid_password(new):
             raise ValueError
         kp = PyKeePass(io.BytesIO(self.data), password=old)
         kp.password = new
-        return self._write(self.path, kp, self.data, password=new)
+        updated = self._write(self.path, kp, self.data, password=new)
+        self.end_session()
+        return updated
 
     def change(self, edits=(), add_group=None, rename=None):
         # Work on a fresh in-memory copy so failed saves never modify the open vault.
@@ -267,6 +286,8 @@ class Vault:
             e.tags = tags + ([FAV] if item.favorite else []) + ([NOTE_TAG] if item.private else [])
             e.touch(modify=True)
         saved = self._write(self.path, kp, self.data, key=self._key)
+        saved._sync_secret = self._sync_secret
+        saved.session = self.session
         for item, uid in added:
             item.uid = uid
         return saved

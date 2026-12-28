@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import secrets
+import time
 
 from PySide6.QtCore import QObject, QThreadPool, QTimer, Signal, Qt
 from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QFileDialog, QInputDialog, QLineEdit, QMessageBox
@@ -84,6 +85,7 @@ class Cloud(QObject):
         self.w=owner
         self.session=0
         self.running=False
+        self.download_started=0
         self.last=""
         self.btn=None
         self.delay=QTimer(self,singleShot=True,interval=4500)
@@ -111,14 +113,14 @@ class Cloud(QObject):
             self.btn.setText("  坚果云同步")
             self.last="本机已修改，点击「立即同步」更新云端。"
 
-    def automatic(self,master=""):
+    def automatic(self):
         v=self.w.vault
         account=saved(v)
         if account:
             if self.running or QApplication.activeModalWidget():
                 self.delay.start()
             else:
-                self.start(account,master=master,automatic=True)
+                self.start(account,automatic=True)
 
     def show(self,download=False):
         if self.running:
@@ -133,9 +135,10 @@ class Cloud(QObject):
         dialog.setFixedWidth(468)
         box=layout(dialog,margin=24,gap=10)
         box.addWidget(label("从坚果云下载" if download else "坚果云同步",22,INK,True))
-        box.addWidget(label("NUTSTORE    /    WebDAV",12,TEAL,True))
-        box.addWidget(label(self.last or "只传输加密的 KDBX 文件，每次上传保留旧版并占用云端空间。",13,MUTED,wrap=True))
+        box.addWidget(label("后量子同步    /    ML-KEM-768 + X25519",12,TEAL,True))
+        box.addWidget(label(self.last or "同步密钥由主密码自动解锁。每次上传都保留历史版本。",13,MUTED,wrap=True))
         box.addWidget(panel("line"))
+        box.addWidget(label("请先升级所有设备。手动同步或下载会为旧版本创建加密副本，保留原件，旧客户端将无法继续同步。",13,MUTED,wrap=True))
         user=field("坚果云账号")
         token=field("留空使用已保存的应用密码" if cached else "坚果云应用密码",True)
         name=field("同步名")
@@ -208,6 +211,8 @@ class Cloud(QObject):
             return
         self.delay.stop()
         self.running=True
+        if dest:
+            self.download_started=time.monotonic()
         self.status("正在同步坚果云…","正在同步…")
         base=self.w.settings.value(slot(v,a),"") if v else ""
         generation=self.session
@@ -217,9 +222,12 @@ class Cloud(QObject):
             try:
                 if v and read(v.path)!=v.data:
                     raise SyncError("本机文件已变更，请重新打开后再同步。")
-                result=sync(a,EncryptedSnapshot(v) if v else None,base,force=force,take=take,automatic=automatic)
-                if result.data and master:
-                    loaded=verify(result.data,dest or v.path,master,v.root_id if v else None)
+                result=sync(a,EncryptedSnapshot(v) if v else None,base,force=force,take=take,
+                            automatic=automatic,master=master,active=lambda: generation==self.session and self.w.vault is v)
+                if result.data and generation==self.session:
+                    password=master or (v.session.get() if v and v.session else None)
+                    if password:
+                        loaded=verify(result.data,dest or v.path,password,v.root_id if v else None)
             except SyncError as exc:
                 error=str(exc)
             except Exception:
@@ -271,12 +279,11 @@ class Cloud(QObject):
                     loaded=verify(result.data,v.path,key,v.root_id)
                 if dest:
                     write_file(dest,result.data)
-                    w.discard_icons()
-                    w.path=dest
-                    w.creating=False
-                    w.auth()
+                    active = w.isActiveWindow() and time.monotonic()-self.download_started < w.timeout*60
+                    w.open_verified(loaded, enter=active)
                 else:
                     replace_with_backup(v,loaded)
+                    v.end_session()
                     w.vault=loaded
                     w.navigate("all")
                     w.refresh()
@@ -291,5 +298,6 @@ class Cloud(QObject):
             remember(v,a)
         except Exception:
             return self.status("已同步，请检查 Windows 凭据管理器中的授权。","检查授权")
-        text={"same":"两端版本一致","push":"已上传加密库","pull":"已下载，原文件已备份" if not dest else "已下载，请解锁"}[result.action]
+        download = "已下载并打开" if w.vault else "已下载，请解锁"
+        text={"same":"两端版本一致","push":"已上传加密库","pull":"已下载，原文件已备份" if not dest else download}[result.action]
         self.status("坚果云 · "+text,"已同步")

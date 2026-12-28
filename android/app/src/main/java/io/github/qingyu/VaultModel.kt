@@ -24,7 +24,7 @@ data class Record(val group: Group, val item: Entry) {
     fun matches(query: String) = sequenceOf(title, account, group.name, url).any { it.contains(query, true) }
 }
 
-class VaultModel(val db: KeePassDatabase) {
+class VaultModel private constructor(val db: KeePassDatabase, internal val syncSecret:ByteArray) {
     init { require(db is KeePassDatabase.Ver4x) }
     private var verified:ByteArray?=null
 
@@ -37,7 +37,7 @@ class VaultModel(val db: KeePassDatabase) {
 
     fun reopen(bytes:ByteArray):VaultModel {
         require(bytes.size in 1..LIMIT)
-        return VaultModel(KeePassDatabase.decode(bytes.inputStream(),db.credentials,validateHashes=true))
+        return VaultModel(KeePassDatabase.decode(bytes.inputStream(),db.credentials,validateHashes=true),syncSecret)
             .also { it.bind(bytes) }
     }
     val groups = buildList {
@@ -69,7 +69,7 @@ class VaultModel(val db: KeePassDatabase) {
         var result = if (old == null) db.modifyGroup(group.uuid) { copy(entries = entries + updated) }
         else db.modifyEntry(base.uuid) { withHistory { updated } }
         if (old != null && group.uuid != old.group.uuid) result = result.moveEntry(base.uuid,group.uuid)
-        return VaultModel(result)
+        return VaultModel(result,syncSecret)
     }
 
     fun addGroup(name: String): VaultModel {
@@ -77,13 +77,13 @@ class VaultModel(val db: KeePassDatabase) {
         val root = db.content.group
         return VaultModel(db.modifyGroup(root.uuid) {
             copy(groups = groups + Group(UUID.randomUUID(),name.trim()))
-        })
+        },syncSecret)
     }
 
     fun trash(record: Record) = VaultModel(db.withRecycleBin { bin ->
         require(getGroup { it.uuid == bin } != null)
         moveEntry(record.item.uuid, bin)
-    })
+    },syncSecret)
 
     fun seal(): ByteArray {
         // An unused recycle bin must be represented by the zero UUID for PyKeePass.
@@ -102,7 +102,8 @@ class VaultModel(val db: KeePassDatabase) {
         private fun credentials(password:String) = Credentials.from(EncryptedValue.fromString(password))
         fun open(bytes: ByteArray, password: String): VaultModel {
             require(bytes.size in 1..LIMIT)
-            return VaultModel(KeePassDatabase.decode(bytes.inputStream(),credentials(password),validateHashes=true))
+            return VaultModel(KeePassDatabase.decode(bytes.inputStream(),credentials(password),validateHashes=true),
+                SyncCrypto.secret(password))
                 .also { it.bind(bytes) }
         }
         fun create(password: String): VaultModel {
@@ -111,7 +112,7 @@ class VaultModel(val db: KeePassDatabase) {
             val params = db.header.kdfParameters as KdfParameters.Argon2
             val kdf = params.copy(variant=KdfParameters.Argon2.Variant.Argon2id,
                 memory=64UL*1024UL*1024UL,iterations=4UL)
-            return VaultModel(db.copy(header=db.header.copy(kdfParameters=kdf)))
+            return VaultModel(db.copy(header=db.header.copy(kdfParameters=kdf)),SyncCrypto.secret(password))
         }
     }
 }

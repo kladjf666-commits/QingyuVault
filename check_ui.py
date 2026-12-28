@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from dialogs import Review, Editor
 from importer import parse
 from vault import Entry, Vault
+from pq_ui import BackupDialog, RestoreDialog
 
 application=QApplication([])
 application.setStyle("Fusion")
@@ -40,6 +41,78 @@ with tempfile.TemporaryDirectory(dir=folder) as tmp:
     w.unlock()
     assert w.vault, w.auth_error.text()
     snap(w,"empty")
+    pq = BackupDialog(w, w)
+    pq.show()
+    assert not pq.save.isEnabled()
+    with patch("pq_ui.QFileDialog.getOpenFileName", return_value=("", "")):
+        pq.select()
+    assert not pq.save.isEnabled()
+    def generate_keys():
+        dlg=application.activeModalWidget()
+        for edit in dlg.findChildren(app.QLineEdit):
+            edit.setText("synthetic recovery example")
+        next(b for b in dlg.findChildren(QPushButton) if "选择目录" in b.text()).click()
+    with patch("pq_ui.QFileDialog.getExistingDirectory", return_value=str(app.HOME)):
+        QTimer.singleShot(0,generate_keys)
+        pq.generate()
+    assert pq.save.isEnabled()
+    backup=app.HOME/"example.kdbx.age"
+    with patch("pq_ui.QFileDialog.getSaveFileName", return_value=("", "")):
+        pq.export()
+    assert pq.isVisible() and not backup.exists()
+    with patch("pq_ui.QFileDialog.getSaveFileName", return_value=(str(backup), "")):
+        pq.export()
+    assert backup.exists() and not pq.isVisible()
+    restored=app.HOME/"recovered.kdbx"
+    w.lock()
+    def restore_keys():
+        dlg=application.activeModalWidget()
+        assert isinstance(dlg,RestoreDialog)
+        with patch("pq_ui.QFileDialog.getOpenFileName", side_effect=[
+                (str(backup), ""), (str(next(app.HOME.glob("*.agekey.age"))), "")]):
+            dlg.select_backup()
+            dlg.select_key()
+        dlg.phrase.setText("synthetic recovery example")
+        dlg.master.setText("mock_master_2026")
+        with patch("pq_ui.QFileDialog.getSaveFileName", return_value=(str(restored), "")):
+            QTest.keyClick(dlg.master, Qt.Key_Return)
+        assert not dlg.phrase.text() and not dlg.master.text()
+    QTimer.singleShot(0,restore_keys)
+    w.restore_pq()
+    assert w.vault and w.path==restored and w.file_lock.isLocked()
+    assert restored.read_bytes()==w.vault.data
+    w.close()
+    w=app.Window()
+    w.setAttribute(Qt.WA_DontShowOnScreen); w.show()
+    assert w.path==restored and not w.creating and not w.master.text()
+    if w.cloud:
+        import cloud_ui
+        from nutstore import Account, Result
+        import time
+        account=Account("test","synthetic")
+        with patch.object(cloud_ui,"remember"), patch.object(cloud_ui,"saved",return_value=None):
+            for case in ("background","expired","locked","active"):
+                dest=app.HOME/(case+".kdbx")
+                data=restored.read_bytes()
+                loaded=cloud_ui.verify(data,dest,"mock_master_2026")
+                result=Result("pull","synthetic",data)
+                w.cloud.download_started=time.monotonic()-(3600 if case=="expired" else 0)
+                generation=w.cloud.session
+                w.cloud.running=True
+                if case=="locked":
+                    w.lock()
+                with patch.object(w,"isActiveWindow",return_value=case!="background"):
+                    w.cloud.receive((generation,None,account,dest,False,"",result,loaded,""))
+                assert (w.vault is not None)==(case=="active")
+                assert dest.exists()==(case!="locked")
+            assert w.vault is loaded and w.file_lock.isLocked()
+            w.lock()
+    w.master.setText("wrong")
+    QTest.keyClick(w.master,Qt.Key_Return)
+    assert not w.vault
+    w.master.setText("mock_master_2026")
+    QTest.keyClick(w.master,Qt.Key_Return)
+    assert w.vault and w.file_lock.isLocked()
     source = """视频网站账号：tester@example.com
 视频网站密码：Mock:password
 谷歌日区账号：example@gmail.com

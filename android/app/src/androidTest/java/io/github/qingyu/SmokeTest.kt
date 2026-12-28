@@ -59,6 +59,11 @@ class SmokeTest : Instrumentation() {
             val documents=Documents(targetContext)
             check(documents.read(uri).isEmpty())
             val probe=VaultModel.create("synthetic-test-01").seal()
+            val id="q"+"a".repeat(32)+".pqc"
+            val seed=SyncCrypto.secret("synthetic-test-01")
+            val packet=SyncCrypto.apply(true,seed,id,probe)
+            check(!probe.contentEquals(packet))
+            check(SyncCrypto.apply(false,seed,id,packet).contentEquals(probe))
             documents.write(uri,ByteArray(0),probe)
             checkNotNull(resolver.openOutputStream(uri,"wt")).use { it.flush() }
             check(documents.read(uri).isEmpty())
@@ -78,7 +83,7 @@ class SmokeTest : Instrumentation() {
             click("复制密码")
             click("锁定")
             fill("输入主密码","synthetic-test-01")
-            click("解锁密码库")
+            ui("输入主密码") { (it as EditText).onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO) }
             ui("Smoke example")
             val model=VaultModel.open(documents.read(uri),"synthetic-test-01")
             val settings=CloudSettings(targetContext,uri,model)

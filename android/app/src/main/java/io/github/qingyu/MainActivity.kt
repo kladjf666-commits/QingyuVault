@@ -15,6 +15,7 @@ import android.text.Editable
 import android.text.method.PasswordTransformationMethod
 import android.view.*
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -33,6 +34,7 @@ class MainActivity : Activity() {
     private var expires = 0L
     private var db: VaultModel? = null
     private var location: Uri? = null
+    private var pendingGrant: Pair<Uri,Int>? = null
     private var snapshot = ByteArray(0)
     @Volatile private var generation = 0
     private var syncStatus = ""
@@ -58,6 +60,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { onBackPressed() }
         }
+        location = documents.lastVault()
         unlockPage()
     }
 
@@ -207,6 +210,8 @@ class MainActivity : Activity() {
         if (resultCode!=RESULT_OK) return
         val uri = data?.data ?: return
         if (uri.scheme!="content") return
+        if (requestCode==OPEN || requestCode==NEW || requestCode==DOWNLOAD)
+            pendingGrant = uri to data.flags
         if (requestCode==DOWNLOAD) {
             cloudPage(uri)
         } else if (requestCode==RECOVERY) {
@@ -215,6 +220,14 @@ class MainActivity : Activity() {
             location = uri
             creating = requestCode==NEW
             unlockPage()
+        }
+    }
+
+    private fun rememberSelection(uri: Uri) {
+        val grant = pendingGrant ?: return
+        if (grant.first == uri) {
+            documents.remember(uri,grant.second)
+            pendingGrant = null
         }
     }
 
@@ -235,7 +248,7 @@ class MainActivity : Activity() {
             val confirm = input("再次输入主密码",secret=true)
             body.put(pass)
             if (creating) body.put(confirm)
-            body.put(button(if (creating) "加密并创建" else "解锁密码库",true) {
+            val submit = button(if (creating) "加密并创建" else "解锁密码库",true) {
                 val key = pass.text.toString()
                 if (key.isBlank() || (creating && key.length<10)) toast("请输入有效的主密码")
                 else if (creating && key!=confirm.text.toString()) toast("两次输入不一致")
@@ -254,6 +267,7 @@ class MainActivity : Activity() {
                             VaultModel.open(bytes,key) to bytes
                         }
                     }) { (model,bytes) ->
+                        rememberSelection(uri)
                         creating=false
                         db=model
                         snapshot=bytes
@@ -261,7 +275,20 @@ class MainActivity : Activity() {
                         afterChange()
                     }
                 }
-            },14)
+            }
+            body.put(submit,14)
+            if (creating) pass.imeOptions = pass.imeOptions or EditorInfo.IME_ACTION_NEXT
+            val last = if (creating) confirm else pass
+            last.imeOptions = last.imeOptions or EditorInfo.IME_ACTION_GO
+            last.setOnEditorActionListener { _,action,event ->
+                if (action==EditorInfo.IME_ACTION_GO || action==EditorInfo.IME_ACTION_DONE ||
+                    event?.keyCode==KeyEvent.KEYCODE_ENTER) {
+                    if (!busy && (event==null || event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0))
+                        submit.performClick()
+                    true
+                } else false
+            }
+            pass.requestFocus()
         } else {
             body.put(label("随身携带你的密码库",21,ink,true),24)
             body.put(label("打开电脑上的 .kdbx 文件，或在手机上新建。请妥善保存主密码，遗失后无法找回。",14,muted))
@@ -269,6 +296,12 @@ class MainActivity : Activity() {
         body.put(button(if (uri==null) "打开密码库" else "选择其他密码库",uri==null) { picker(OPEN) },16)
         body.put(button("新建密码库") { picker(NEW) })
         body.put(button("从坚果云下载") { picker(DOWNLOAD) })
+        if (uri!=null && uri==documents.lastVault()) body.put(button("忘记此位置（保留文件）") {
+            documents.forgetVault()
+            location=null
+            pendingGrant=null
+            unlockPage()
+        })
         if (documents.hasBackup()) body.put(button("导出最近一次加密备份") { picker(RECOVERY) })
     }
 
@@ -342,7 +375,8 @@ class MainActivity : Activity() {
         val settings=if (destination==null) CloudSettings(this,location!!,db!!) else null
         val cached=runCatching { settings?.account() }.getOrNull()
         val body=heading("坚果云同步") { if (destination==null) library() else unlockPage() }
-        body.put(label("NUTSTORE    /    WebDAV",13,jade,true),20)
+        body.put(label("后量子同步    /    ML-KEM-768 + X25519",13,jade,true),20)
+        body.put(label("主密码自动解锁同步密钥。请先升级所有设备。手动同步或下载会为旧版快照创建加密副本，保留原件，旧客户端将无法继续同步。",14,muted))
         body.put(label("在坚果云网页的「账户信息 → 安全选项 → 第三方应用管理」创建应用密码。请勿输入坚果云登录密码。",14,muted))
         val user=input("坚果云账号",cached?.user.orEmpty())
         val token=input(if (cached!=null) "留空使用已保存的应用密码" else "坚果云应用密码",secret=true)
@@ -387,7 +421,7 @@ class MainActivity : Activity() {
         task("正在同步坚果云…",{
             if (dest==null && !documents.read(uri).contentEquals(before)) throw Changed()
             val upload=if (dest==null) EncryptedSnapshot(requireNotNull(original),before) else null
-            val result=Nutstore(a).exchange(upload,base,force,take,automatic)
+            val result=Nutstore(a) { id==generation }.exchange(upload,base,force,take,automatic,key)
             var loaded=original
             if (result.bytes!=null) {
                 val bytes=result.bytes
@@ -440,6 +474,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 location=uri
+                if (dest!=null) rememberSelection(uri)
                 creating=false
                 db=loaded
                 snapshot=result.bytes ?: before

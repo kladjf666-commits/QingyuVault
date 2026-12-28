@@ -28,6 +28,8 @@ jobs:
           .\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-windows.txt
       - name: Test with synthetic data
         run: |
+          go -C pqhelper build -mod=readonly -trimpath -buildvcs=false -o ../build/qingyu-age.exe .
+          if ($LASTEXITCODE) { throw 'age helper build failed' }
           .\.venv\Scripts\python.exe -m unittest -v
           if ($LASTEXITCODE) { throw 'Tests failed' }
           .\.venv\Scripts\python.exe check_ui.py

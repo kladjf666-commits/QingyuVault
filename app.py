@@ -20,7 +20,8 @@ from dialogs import Source, Review, Editor, ask, warn
 from brands import BRANDS, key_for, tile
 from icon_search import BatchIcons, IconSearch
 from updates import Updates, VERSION
-from vault import Vault, Changed, Entry, ROOT, valid_password, write_file
+from pq_ui import BackupDialog, RestoreDialog
+from vault import Vault, Changed, Entry, ROOT, valid_password, write_file, read
 
 MAC = sys.platform=="darwin"
 if sys.platform=="win32":
@@ -204,6 +205,11 @@ class Window(QMainWindow):
 
     def lock(self,*,idle=False):
         if not self.vault:
+            if self.cloud and self.cloud.running:
+                self.cloud.reset()
+            for dialog in self.findChildren(RestoreDialog):
+                if dialog.isVisible():
+                    dialog.reject()
             if self.icon_job and not idle:
                 self.icon_job.pause()
             return
@@ -224,6 +230,7 @@ class Window(QMainWindow):
         self.clear_clipboard()
         self.displayer.stop()
         self.toast.hide()
+        self.vault.end_session()
         self.vault = self.selected = None
         self.items = []
         for w in self.findChildren(QDialog):
@@ -239,6 +246,8 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.discard_icons()
+        if self.vault:
+            self.vault.end_session()
         if self.cloud:
             self.cloud.reset()
         self.clear_clipboard()
@@ -359,8 +368,11 @@ class Window(QMainWindow):
         go.setMinimumHeight(46)
         form.addWidget(go)
         form.addWidget(button("打开已有密码库" if new else "新建其他密码库", callback=lambda:self.choose(not new)))
+        recovery = layout(horizontal=True, gap=4)
         if self.cloud:
-            form.addWidget(button("从坚果云下载","refresh",lambda:self.cloud.show(True)))
+            recovery.addWidget(button("从坚果云下载","refresh",lambda:self.cloud.show(True)))
+        recovery.addWidget(button("恢复后量子备份","key",self.restore_pq))
+        form.addLayout(recovery)
         form.addStretch(2)
         form.addWidget(panel("line"))
         choices = layout(horizontal=True,gap=5)
@@ -374,6 +386,16 @@ class Window(QMainWindow):
             choices.addWidget(choice)
         form.addLayout(choices)
         self.master.setFocus()
+
+    def restore_pq(self):
+        if self.cloud and self.cloud.running:
+            return self.notice("正在下载，请稍后再恢复。")
+        dlg = RestoreDialog(self)
+        if dlg.exec() and dlg.restored:
+            if self.open_verified(dlg.restored):
+                self.notice("已恢复并打开新密码库")
+        dlg.restored = None
+        dlg.deleteLater()
 
     def choose(self, new):
         if new:
@@ -391,6 +413,33 @@ class Window(QMainWindow):
             self.path, self.creating = Path(path), new
             self.auth()
 
+    def acquire_file(self):
+        lock_id = hashlib.sha256(str(self.path.resolve()).casefold().encode()).hexdigest()
+        mutex = QLockFile(str(Path(tempfile.gettempdir())/("qingyu-"+lock_id+".lock")))
+        mutex.setStaleLockTime(0)
+        return mutex if mutex.tryLock(0) else None
+
+    def open_verified(self, vault, *, enter=True):
+        """Reuse a just-authenticated restore/download without retaining its password."""
+        self.discard_icons()
+        self.path, self.creating = vault.path, False
+        if not enter:
+            self.auth()
+            return False
+        mutex = self.acquire_file()
+        if mutex:
+            try:
+                unchanged = read(self.path) == vault.data
+            except (OSError, ValueError):
+                unchanged = False
+            if unchanged:
+                self.enter_vault(vault, mutex)
+                return True
+            mutex.unlock()
+        self.auth()
+        self.auth_error.setText("文件已变更或被占用，请确认后重新解锁。")
+        return False
+
     def unlock(self):
         if self.cloud and self.cloud.running:
             return self.notice("正在下载，请稍后再解锁。")
@@ -402,10 +451,8 @@ class Window(QMainWindow):
                 return self.auth_error.setText("主密码至少需要 10 个字符，不能全为空格。")
             if password != self.confirmation.text():
                 return self.auth_error.setText("两次输入不一致，请重新确认。")
-        lock_id = hashlib.sha256(str(self.path.resolve()).casefold().encode()).hexdigest()
-        mutex = QLockFile(str(Path(tempfile.gettempdir())/("qingyu-"+lock_id+".lock")))
-        mutex.setStaleLockTime(0)
-        if not mutex.tryLock(0):
+        mutex = self.acquire_file()
+        if not mutex:
             return self.auth_error.setText("文件夹不可写或密码库已在其他窗口打开，请检查保存位置。")
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -421,6 +468,11 @@ class Window(QMainWindow):
             return self.auth_error.setText("创建失败，请更换保存位置重试。" if self.creating else "解锁失败，请检查主密码或文件是否为完整的 KDBX 4 密码库。")
         finally:
             QApplication.restoreOverrideCursor()
+        self.enter_vault(v, mutex)
+        if self.cloud:
+            self.cloud.automatic()
+
+    def enter_vault(self, v, mutex):
         self.file_lock = mutex
         self.settings.setValue("file", "" if self.path==DEFAULT else str(self.path))
         self.settings.sync()
@@ -434,8 +486,6 @@ class Window(QMainWindow):
         self.main()
         if self.icon_job:
             QTimer.singleShot(0,self.resume_icons)
-        if self.cloud:
-            self.cloud.automatic(password)
 
 
     def main(self):
@@ -901,6 +951,7 @@ class Window(QMainWindow):
         box.addWidget(label("使用侧栏「坚果云同步」连接安卓。请勿同时用其他同步工具改写同一文件。" if self.cloud else "可将 .kdbx 保存在同步目录，切换设备前请等待同步完成。",13,MUTED,wrap=True))
         row = layout(horizontal=True)
         row.addWidget(button("另存加密备份","export",lambda:self.backup(dlg),"outline"))
+        row.addWidget(button("后量子备份","shield",lambda:self.backup_pq(dlg),"outline"))
         row.addWidget(button("修改主密码","key",lambda:self.rekey(dlg),"outline"))
         box.addLayout(row)
         box.addWidget(panel("line"))
@@ -953,6 +1004,13 @@ class Window(QMainWindow):
                 self.refresh_items(selected)
             else:
                 self.details(self.list.currentRow())
+        dlg.deleteLater()
+
+    def backup_pq(self, parent):
+        dlg = BackupDialog(parent, self)
+        if dlg.exec() and self.vault:
+            parent.accept()
+            self.notice("已另存后量子备份，请分开保管私钥")
         dlg.deleteLater()
 
     def backup(self, dlg):
@@ -1032,6 +1090,20 @@ def run():
             reopened = Vault.open(path,password)
             if reopened.entries[0].identity()!=demo.identity() or reopened.entries[0].brand!=demo.brand:
                 return 2
+            import pq_backup as pq
+            phrase = secrets.token_urlsafe(24)
+            pub, private = pq.generate(path.parent, phrase)
+            sealed, restored = path.with_suffix(".kdbx.age"), path.with_name("restored.kdbx")
+            pq.backup(reopened, pq.read_public(pub), sealed)
+            pq.restore(sealed, private, phrase, password, restored)
+            if restored.read_bytes() != reopened.data:
+                return 10
+            from nutstore import EncryptedSnapshot, revision, transform
+            snapshot = EncryptedSnapshot(reopened)
+            name = revision(snapshot.data, [])
+            packet = transform(b"E", snapshot.secret, name, snapshot.data)
+            if transform(b"D", snapshot.secret, name, packet) != snapshot.data:
+                return 11
             win = Window(path,config=Path(temp)/"check.ini")
             win.setAttribute(Qt.WA_DontShowOnScreen)
             win.show()

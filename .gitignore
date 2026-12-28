@@ -15,6 +15,9 @@ _MEI*/
 *.pem
 *.key
 *.pfx
+*.p12
+*.pqc
+*.idsig
 *.dpapi
 *.jks
 *.keystore
@@ -23,6 +26,9 @@ _MEI*/
 .DS_Store
 .vscode/
 *.kdbx.*
+*.age
+*.agepub
+pqhelper/qingyu-age
 out/
 *.exe
 *.zip
