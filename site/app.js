@@ -36,6 +36,13 @@ if (one("#unlock")) {
     one("#reveal").setAttribute("aria-pressed","true");
     timer = window.setTimeout(hideDemo,10000);
   };
+  const directions = document.querySelectorAll("[data-flow]");
+  for (const button of directions) button.onclick = () => {
+    for (const tab of directions) {
+      tab.setAttribute("aria-pressed", String(tab === button));
+      document.getElementById(tab.dataset.flow).hidden = tab !== button;
+    }
+  };
   const entry = "示例邮箱\n\ndemo@example.com\n" + mock + "\n我的收藏";
   const stages = [
     ["电脑 · 本机解锁", entry, "示例条目在本机解锁。保存时，应用先在本机加密密码库，再通过 HTTPS 上传。"],
@@ -54,7 +61,7 @@ if (one("#unlock")) {
     const target = /Android/.test(navigator.userAgent) ? "#android" : /Macintosh/.test(navigator.userAgent) ? "#arm" : "";
     one("#quick").href = "releases.html" + target;
     one("#quick").lastChild.textContent = target === "#android" ? "下载 Android 版" : "选择下载版本";
-    one(".actions .link").textContent = "加密演示 ↓";
+    one(".actions .link").textContent = "加密流程 ↓";
     one(".actions .link").href = "#privacy";
   }
 }

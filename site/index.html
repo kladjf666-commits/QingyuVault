@@ -28,9 +28,56 @@
 <li><h3>账号、密码分开复制</h3><p>电脑双击条目，手机点「复制密码」。约 30 秒后尝试清理本次复制的内容。</p></li></ol>
 </div></section>
 
-<section id="privacy" class="dark"><div class="wrap split"><div>
-<div class="eyebrow">02　加密演示</div>
-<h2>同步时，<br>云端能看到什么？</h2>
+<section id="privacy" class="dark"><div class="wrap">
+<div class="eyebrow">02　加密流程</div>
+<div class="flow-heading">
+<div><h2>一个主密码，两层加密。</h2>
+<p>Windows 和 Android 1.4 在本机完成加密。每个同步版本都有独立的密钥对，青屿自动管理。</p></div>
+<div class="switch directions" role="group" aria-label="选择同步方向">
+<button data-flow="send" aria-pressed="true" aria-controls="send"><svg aria-hidden="true"><use href="#up"/></svg>上传到云端</button>
+<button data-flow="receive" aria-pressed="false" aria-controls="receive"><svg aria-hidden="true"><use href="#down"/></svg>新设备下载</button>
+</div></div>
+<div class="flow-map" aria-live="polite">
+<figure id="send" class="send" aria-label="在本机分别保护密码库和同步私钥，再合并上传">
+<div class="paths">
+<div class="route">
+<div class="node origin"><svg aria-hidden="true"><use href="#safe"/></svg><h3>本地密码库</h3><small>KDBX 4</small><p>新建库使用 AES-256 加密。</p></div>
+<i class="arrow" aria-hidden="true"></i>
+<div class="node"><h3>给整份库再加密</h3><small>ML-KEM-768 + X25519</small><p>青屿用 age 加密整份 KDBX 文件，再用混合公钥保护文件密钥。</p></div>
+</div>
+<div class="route keys">
+<div class="node origin"><svg aria-hidden="true"><use href="#key"/></svg><h3>你的主密码</h3><small>仅在本机输入</small><p>解锁后，青屿在当前会话中自动处理同步密钥。</p></div>
+<i class="arrow" aria-hidden="true"></i>
+<div class="node"><h3>保护配套的私钥</h3><small>Argon2id → AES-256-GCM</small><p>用主密码和随机盐派生密钥，加密这次同步的私钥，并绑定密文和版本信息。</p></div>
+</div></div>
+<div class="join" aria-hidden="true"><b>HTTPS</b></div>
+<div class="parcel">
+<svg class="cloud-art" viewBox="0 0 148 82" aria-hidden="true">
+<path d="M26 63a19 19 0 0 1 3-38A29 29 0 0 1 83 18a23 23 0 0 1 3 45Z" fill="#83efd1" stroke="#83efd1"/>
+<path d="M18 39q3-7 12-7m6-6q5-13 19-15" stroke="#fff" stroke-width="4"/>
+<path d="M91 45v-8a12 12 0 0 1 24 0v8" stroke="#ffce52" stroke-width="7"/>
+<rect x="81" y="43" width="44" height="34" rx="8" fill="#ffce52" stroke="#ffce52"/>
+<path d="M103 58v7" stroke="#171944" stroke-width="5"/><circle cx="103" cy="56" r="4" fill="#171944" stroke="#171944"/>
+<path d="M130 15v10m-5-5h10M8 68v7m-3.5-3.5h7" stroke="#fff" stroke-width="2.5"/>
+</svg>
+<h3>坚果云收到的 <code>.pqc</code> 文件</h3>
+<div class="contents"><span>加密的密码库</span><span>加密的私钥</span></div>
+<p>主密码和明文私钥都留在本机。网盘能看到同步名、时间、大小和版本关系。</p>
+</div>
+</figure>
+<figure id="receive" class="receive" aria-label="从坚果云下载并在新设备解密" hidden>
+<div class="node"><svg aria-hidden="true"><use href="#cloud"/></svg><h3>下载加密文件</h3><small>HTTPS · .pqc</small><p>首次连接时，用坚果云应用密码授权下载。仅凭这个密码无法解开密码库。</p></div>
+<i class="arrow" aria-hidden="true"></i>
+<div class="node keys"><svg aria-hidden="true"><use href="#key"/></svg><h3>输入主密码</h3><small>Argon2id</small><p>在新设备上，用主密码和文件中的盐派生密钥，验证版本和密文，再解开同步私钥。</p></div>
+<i class="arrow" aria-hidden="true"></i>
+<div class="node"><svg aria-hidden="true"><use href="#shield"/></svg><h3>解开外层加密</h3><small>ML-KEM-768 + X25519</small><p>青屿自动使用私钥恢复文件密钥，验证并解密外层，得到仍然加密的 KDBX 文件。</p></div>
+<i class="arrow" aria-hidden="true"></i>
+<div class="node"><svg aria-hidden="true"><use href="#phone"/></svg><h3>进入密码本</h3><small>KDBX 4</small><p>用刚才输入的主密码验证并打开密码库。保存在设备上的库仍然加密，下次可离线解锁。</p></div>
+</figure>
+</div>
+<div class="flow-foot"><span><svg aria-hidden="true"><use href="#lock"/></svg>两层保护共用一个主密码，请使用足够长且独一无二的口令。</span><a href="@REPO@/blob/main/SECURITY.md">查看加密细节 ↗</a></div>
+<details class="example"><summary>查看示例条目在电脑、坚果云和手机上的样子</summary>
+<div class="split"><div>
 <p>在三个位置之间切换，看看同一条示例密码如何从电脑到达手机。所有演示都在此页面完成。</p>
 <div class="switch" role="group" aria-label="切换演示位置">
 <button data-stage="0" aria-pressed="false"><svg><use href="#laptop"/></svg>电脑</button>
@@ -39,19 +86,19 @@
 </div>
 </div>
 <div class="demo-card" aria-live="polite"><div class="micro"><svg><use href="#lock"/></svg><span id="stage">坚果云 · 已加密</span></div>
-<pre id="payload">QingyuVault-main / q… .kdbx
+<pre id="payload">QingyuVault-main / q….pqc
 
 a4 16 73 2f 8a 96 d3 b0
 06 cf 37 91 52 eb 9c e4
 ce 2b f1 04 78 63 c8 21</pre>
 <p id="explanation">示意密文。云端能看到目录名、文件大小和时间。库内账号、密码和笔记由主密码保护。</p>
 </div>
-</div></section>
+</div></details></div></section>
 
 <section id="sync" class="wrap split guide"><div>
 <div class="eyebrow">03　坚果云同步</div>
 <h2>电脑保存，手机接着用。</h2>
-<p>Windows 和 Android 1.3 起提供可选的坚果云同步。第一次使用，先备份密码库。</p>
+<p>迁移前请备份密码库，并将所有同步设备升级至 1.4。首次手动同步会保留旧文件并新增后量子加密副本。旧版客户端无法继续同步。</p>
 <ol class="steps"><li><h3>分别生成应用密码</h3><p>按<a href="https://help.jianguoyun.com/?p=2064">坚果云授权指南 ↗</a>为两台设备分别创建应用密码。密码库主密码只在本机使用。</p></li>
 <li><h3>电脑先上传</h3><p>侧栏点「坚果云同步」，填坚果云账号和应用密码。同步名保留 main，点「立即同步」。</p></li>
 <li><h3>手机再下载</h3><p>在锁定页点「从坚果云下载」，选一个新文件。用相同的坚果云账号和同步名，再用原主密码解锁。</p></li></ol>
@@ -62,7 +109,7 @@ ce 2b f1 04 78 63 c8 21</pre>
 <section id="faq"><div class="wrap split"><div><div class="eyebrow">04　常见问题</div><h2>先了解，再使用。</h2><a class="link" href="@REPO@/blob/main/SECURITY.md">阅读安全说明 ↗</a></div>
 <div class="faq-list">
 <details open><summary>谁有解密密码库的钥匙？</summary><p>解锁密钥由你的主密码在设备上派生。青屿不托管解密密钥，主密码丢失后无法代为找回。请使用足够长且独一无二的主密码，并保留独立加密备份。</p></details>
-<details><summary>用了什么加密技术？</summary><p>新建库采用 KDBX 4，使用 AES-256-CBC 加密、Argon2id 派生密钥、HMAC-SHA-256 校验完整性。同步通过 HTTPS 传输加密文件。软件尚未经过独立安全审计。</p></details>
+<details><summary>用了什么加密技术？</summary><p>新建库采用 KDBX 4，使用 AES-256-CBC 加密、Argon2id 派生密钥、HMAC-SHA-256 校验完整性。1.4 版坚果云同步在上传前增加 age 混合后量子加密，旧版原文件仍保留原有保护。软件尚未经过独立安全审计。</p></details>
 <details><summary>两台设备同时修改怎么办？</summary><p>发现冲突时自动同步会暂停，保留各版本供选择。暂不自动合并条目。旧版会占用网盘空间，单库上限 16 MiB，每个同步名最多 499 个版本。不要让其他同步工具同时改写本地库。</p></details>
 <details><summary>哪些操作需要联网？</summary><p>管理本地密码可以离线完成。启用同步、检查软件更新或主动搜索图标时需要联网。联网查找图标会发送已确认的搜索词，请勿填入敏感信息。</p></details>
 <details><summary>Mac 能和 Windows 用同一个库吗？</summary><p>可以共用 KDBX 4 文件。Mac 预览版还未集成坚果云，可以在关闭密码库后复制加密文件。请确认版本一致并避免同时编辑。</p></details>
